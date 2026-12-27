@@ -1,0 +1,248 @@
+package web
+
+import (
+	"bytes"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/mmornati/xpeng-bridge/internal/bridge"
+	"github.com/mmornati/xpeng-bridge/internal/xpeng"
+)
+
+// fake is an XPENG server that checks every signature and envelope.
+type fake struct {
+	t                       *testing.T
+	pool                    [][]byte
+	wrapped, device, tee    string
+	slider, stale, dead     bool
+	trusted                 bool // no captcha for this device
+	refreshes, logins       int
+	access, refresh, secret string
+}
+
+func newFake(t *testing.T) *fake {
+	b, err := os.ReadFile("../../testdata/golden.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var g struct{ DeviceID, TeeID, WrappedLegacy string }
+	if err := json.Unmarshal(b, &g); err != nil {
+		t.Fatal(err)
+	}
+	pool, err := xpeng.KeyPool(g.WrappedLegacy, g.DeviceID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return &fake{t: t, pool: pool, wrapped: g.WrappedLegacy, device: g.DeviceID, tee: g.TeeID, secret: "d0j2mgd15qqoblq2"}
+}
+
+func (f *fake) seal(s string) string {
+	n := strings.Repeat("n", 36)
+	v, err := xpeng.Authorization(f.tee, f.device, 1, f.pool[1], []byte(n+s), 2, 36, 1, make([]byte, 12))
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	return v
+}
+
+func (f *fake) tokens() map[string]any {
+	f.access, f.refresh = "a"+time.Now().String(), "r"+time.Now().String()
+	b, _ := json.Marshal(map[string]any{"uid": 42, "accessToken": f.seal(f.access), "refreshToken": f.seal(f.refresh)})
+	return map[string]any{"sData": f.seal(string(b))}
+}
+
+func (f *fake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	body, _ := io.ReadAll(r.Body)
+	h := map[string]string{}
+	for k := range r.Header {
+		h[k] = r.Header.Get(k)
+	}
+	if xpeng.Sign(f.secret, xpeng.Canonical(r.Method, string(body), h, r.URL.String())) != h["Xp-Signature"] {
+		f.t.Errorf("%s: wrong signature", r.URL.Path)
+	}
+	out := func(status, code int, data any) {
+		w.WriteHeader(status)
+		_ = json.NewEncoder(w).Encode(map[string]any{"code": code, "data": data, "msg": "test"})
+	}
+	if r.URL.Path == "/gateway/v1/secure/teeIndiv4OverseaApp" {
+		out(200, 200, map[string]any{"teeId": f.tee, "secreteKey": f.wrapped, "version": 2})
+		return
+	}
+	pt, n, err := xpeng.OpenEnvelope(h["Xp-Authorization"], f.pool)
+	if err != nil {
+		f.t.Errorf("%s: envelope: %v", r.URL.Path, err)
+		return
+	}
+	head, ext, _ := strings.Cut(string(pt[n:]), "&")
+	inner, _ := base64.StdEncoding.DecodeString(head)
+	delete(h, "Xp-Authorization")
+	if want := xpeng.Sign(f.secret, xpeng.Canonical(r.Method, string(body), h, r.URL.String())); !strings.Contains(string(inner), want) {
+		f.t.Errorf("%s: wrong inner signature", r.URL.Path)
+	}
+	switch r.URL.Path {
+	case "/sso/app/v7/email/getUserStateByEmail":
+		w.Header().Set("Xp-Xid", "xid-1")
+		out(200, 200, nil)
+	case "/sso/app/v7/email/pwdLogin":
+		f.logins++
+		if h["Xp-Xid"] == "" || !strings.Contains(string(body), `\u003d\n"`) {
+			f.t.Error("login lacks the xid or the app's password encoding")
+		}
+		if !f.trusted && (!f.slider || h["Xp-Ptoken"] != "guard") {
+			out(200, 12040106, nil)
+			return
+		}
+		f.stale, f.dead = false, false
+		out(200, 200, f.tokens())
+	case "/verification/app/v3/drag/validate":
+		f.slider = strings.Contains(string(body), `"validate":"solved"`)
+		out(200, 200, nil)
+	case "/sso/app/v3/token/refresh":
+		f.refreshes++
+		if f.dead {
+			out(401, 12010202, nil)
+			return
+		}
+		if !strings.Contains(ext, "refreshToken="+f.refresh) {
+			f.t.Error("a spent refresh token was used")
+		}
+		f.stale = false
+		out(200, 200, f.tokens())
+	case "/biz/v5/vehicle/v2/myVehicles":
+		if f.stale || !strings.Contains(ext, "accessToken="+f.access+"&") {
+			out(403, 12010101, nil)
+			return
+		}
+		out(200, 200, map[string]any{"list": []any{map[string]string{"vin": "TESTVIN", "vehicleTypeCode": "F"}}})
+	default:
+		f.t.Errorf("unexpected call to %s", r.URL.Path)
+	}
+}
+
+func TestLoginRefreshAndExpiry(t *testing.T) {
+	f := newFake(t)
+	api := httptest.NewServer(f)
+	defer api.Close()
+	var saved xpeng.Session
+	c, err := xpeng.NewClient(api.Client(), xpeng.Session{DeviceID: f.device}, func(s xpeng.Session) error { saved = s; return nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.Base = api.URL
+	done := 0
+	page := httptest.NewServer((&Server{Client: c, Email: "a@b.test", Password: "synthetic", PagePassword: "page-password",
+		Valid: c.LoggedIn, Done: func() { done++ },
+		Readings: func() []bridge.Reading { return []bridge.Reading{{Path: "x.y", Raw: "<script>"}} }}).Handler())
+	defer page.Close()
+
+	call := func(path, pw, body string, header ...string) (int, string) {
+		req, _ := http.NewRequest("POST", page.URL+path, bytes.NewBufferString(body))
+		req.SetBasicAuth("x", pw)
+		if len(header) > 0 {
+			req.Header.Set(header[0], header[1])
+		}
+		r, err := page.Client().Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer r.Body.Close()
+		b, _ := io.ReadAll(r.Body)
+		return r.StatusCode, string(b)
+	}
+	if code, _ := call("/api/start", "wrong", "{}"); code != 401 || f.logins != 0 {
+		t.Fatal("the page works without its password")
+	}
+	if code, _ := call("/api/start", "page-password", "{}", "Sec-Fetch-Site", "cross-site"); code != 403 || f.logins != 0 {
+		t.Fatal("another site can start a login")
+	}
+	if code, b := call("/api/start", "page-password", "{}"); code != 200 || !strings.Contains(b, xpeng.CaptchaID) {
+		t.Fatalf("start: %d %s", code, b)
+	}
+	if code, b := call("/api/slider", "page-password", `{"validate":"solved"}`); code != 200 {
+		t.Fatalf("slider: %d %s", code, b)
+	}
+	if code, b := call("/api/finish", "page-password", `{"guardian":"bad"}`); code != 502 || !strings.Contains(b, "captcha") || done != 0 {
+		t.Fatalf("refused token: %d %s", code, b)
+	}
+	if code, b := call("/api/finish", "page-password", `{"guardian":"guard"}`); code != 200 || done != 1 {
+		t.Fatalf("finish: %d %s", code, b)
+	}
+	if saved.UID != "42" || saved.LoginAt.IsZero() || saved.DeviceID != f.device {
+		t.Fatalf("saved session: %+v", saved)
+	}
+
+	req, _ := http.NewRequest("GET", page.URL+"/donnees", nil)
+	if r, err := page.Client().Do(req); err != nil || r.StatusCode != 401 {
+		t.Fatal("the car's data is readable without the password")
+	}
+	req.SetBasicAuth("x", "page-password")
+	r, err := page.Client().Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := io.ReadAll(r.Body)
+	if p := r.Header.Get("Content-Security-Policy"); strings.Contains(p, "script-src") || strings.Contains(p, "https:") ||
+		!strings.Contains(string(b), "&lt;script&gt;") {
+		t.Fatalf("data page: %s %s", p, b)
+	}
+
+	// A restart must keep the session, and a stale token must refresh once.
+	for range 2 {
+		if c, err = xpeng.NewClient(api.Client(), saved, func(s xpeng.Session) error { saved = s; return nil }); err != nil {
+			t.Fatal(err)
+		}
+		c.Base, f.stale = api.URL, true
+		before, login := f.refreshes, saved.LoginAt
+		v, err := c.Vehicles()
+		if err != nil || len(v) != 1 || v[0].VIN != "TESTVIN" {
+			t.Fatalf("vehicles: %v %v", v, err)
+		}
+		if f.refreshes != before+1 || !saved.LoginAt.Equal(login) {
+			t.Fatal("refresh count or login time is wrong")
+		}
+	}
+	f.stale, f.dead = true, true
+	logins := f.logins
+	if _, err := c.Vehicles(); !errors.Is(err, xpeng.ErrLoginRequired) {
+		t.Fatalf("a dead session gives %v", err)
+	}
+	if f.logins != logins {
+		t.Fatal("reading the car sent the password")
+	}
+
+	// A session that ends is replaced once, unless XPENG wants a captcha.
+	f.slider = false
+	later := saved.LoginAt.Add(2 * time.Hour)
+	if err := c.LoginAgain("a@b.test", "synthetic", saved.LoginAt.Add(time.Minute)); err == nil || f.logins != logins {
+		t.Fatal("a session that has just started was replaced")
+	}
+	if err := c.LoginAgain("a@b.test", "synthetic", later); !errors.Is(err, xpeng.ErrCaptcha) || f.logins != logins+1 {
+		t.Fatalf("captcha wanted: %v, %d logins", err, f.logins-logins)
+	}
+	if c, err = xpeng.NewClient(api.Client(), saved, func(s xpeng.Session) error { saved = s; return nil }); err != nil {
+		t.Fatal(err)
+	}
+	c.Base, f.trusted = api.URL, true
+	if err := c.LoginAgain("a@b.test", "synthetic", later.Add(time.Hour)); err == nil || f.logins != logins+1 {
+		t.Fatal("a second attempt was made after a restart")
+	}
+	saved.RetryAt = time.Time{}
+	if c, err = xpeng.NewClient(api.Client(), saved, func(s xpeng.Session) error { saved = s; return nil }); err != nil {
+		t.Fatal(err)
+	}
+	c.Base = api.URL
+	if err := c.LoginAgain("a@b.test", "synthetic", later); err != nil || saved.DeviceID != f.device {
+		t.Fatalf("no captcha wanted: %v", err)
+	}
+	if v, err := c.Vehicles(); err != nil || len(v) != 1 {
+		t.Fatalf("after the new login: %v %v", v, err)
+	}
+}

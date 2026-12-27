@@ -1,0 +1,8 @@
+*.pem
+*.crt
+*.apk
+*.xapk
+/certs/
+/secrets/
+/data/
+.env

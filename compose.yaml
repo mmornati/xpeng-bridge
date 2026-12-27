@@ -1,0 +1,28 @@
+services:
+  xpeng-bridge:
+    build: .
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    ports:
+      # This machine only. Put your server's LAN address here to log in from a phone.
+      - "127.0.0.1:8090:8080"
+    env_file: .env
+    environment:
+      TZ: ${TZ:-Europe/Paris}
+      XPENG_PASSWORD_FILE: /run/secrets/xpeng_password
+      LOGIN_PASSWORD_FILE: /run/secrets/login_password
+    secrets: [xpeng_password, login_password]
+    volumes:
+      - ./certs:/certs:ro
+      - data:/data
+
+secrets:
+  xpeng_password:
+    file: ./secrets/xpeng_password
+  login_password:
+    file: ./secrets/login_password
+
+volumes:
+  data:

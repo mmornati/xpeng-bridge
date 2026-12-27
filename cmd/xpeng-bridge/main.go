@@ -1,0 +1,372 @@
+// Command xpeng-bridge copies an XPENG car's state to Home Assistant over MQTT.
+package main
+
+import (
+	"context"
+	"crypto/tls"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"net"
+	"net/http"
+	"net/url"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"sync/atomic"
+	"syscall"
+	"time"
+	_ "time/tzdata" // the image has no time zone files
+
+	mqtt "github.com/eclipse/paho.mqtt.golang"
+
+	"github.com/mmornati/xpeng-bridge/internal/bridge"
+	"github.com/mmornati/xpeng-bridge/internal/web"
+	"github.com/mmornati/xpeng-bridge/internal/xpeng"
+)
+
+const broker = "iot-app-global.xiaopeng.com:8885"
+
+func main() {
+	run := serve
+	if len(os.Args) > 1 {
+		switch os.Args[1] {
+		case "probe":
+			run = probe
+		case "fields":
+			run = fields
+		case "ask":
+			run = ask
+		case "ask-full":
+			run = askFull
+		default:
+			fmt.Fprintln(os.Stderr, "usage: xpeng-bridge [probe|fields|ask|ask-full]")
+			os.Exit(2)
+		}
+	}
+	if err := run(); err != nil {
+		slog.Error("stopped", "error", err)
+		os.Exit(1)
+	}
+}
+
+// probe checks the certificates against both XPENG servers. It uses no account.
+func probe() error {
+	dir := env("CERT_DIR", "/certs")
+	api, _ := url.Parse(xpeng.BaseURL)
+	var errs []error
+	for _, addr := range []string{api.Host + ":443", broker} {
+		host, _, _ := net.SplitHostPort(addr)
+		cfg, err := xpeng.TLSConfig(dir, host)
+		if err != nil {
+			return err
+		}
+		c, err := tls.DialWithDialer(&net.Dialer{Timeout: 15 * time.Second}, "tcp", addr, cfg)
+		if err != nil {
+			errs = append(errs, fmt.Errorf("%s: %w", addr, err))
+			continue
+		}
+		s := c.ConnectionState()
+		fmt.Printf("%s: OK, %s, %s, certificate until %s\n", addr, tls.VersionName(s.Version),
+			tls.CipherSuiteName(s.CipherSuite), s.PeerCertificates[0].NotAfter.Format(time.DateOnly))
+		c.Close()
+	}
+	return errors.Join(errs...)
+}
+
+var private = regexp.MustCompile(`(^|[._])((?i:vin|lat|latitude|lon|longitude|uid|phone|address|email|token|id))([._]|$)|[a-z](Id|Vin|Uid|Phone|Email|Token|Address)$`)
+
+// local calls the running container's own API.
+func local(method, path string, out any) error {
+	pw, err := secret("LOGIN_PASSWORD")
+	if err != nil {
+		return err
+	}
+	_, port, err := net.SplitHostPort(env("LISTEN", ":8080"))
+	if err != nil {
+		return err
+	}
+	req, _ := http.NewRequest(method, "http://127.0.0.1:"+port+path, nil)
+	req.SetBasicAuth("local", pw)
+	resp, err := (&http.Client{Timeout: 15 * time.Second}).Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		b, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<10))
+		return fmt.Errorf("%s: %s", resp.Status, b)
+	}
+	return json.NewDecoder(resp.Body).Decode(out)
+}
+
+// ask sends the car one passive query, through the running container.
+func ask() error { return local("POST", "/api/ask", &struct{}{}) }
+
+// askFull asks the car for its whole state once. It wakes a sleeping car.
+func askFull() error { return local("POST", "/api/ask-full", &struct{}{}) }
+
+// fields prints what the running container has read, without the position or
+// anything that identifies the car, so that the output can be shared.
+func fields() error {
+	var list []bridge.Reading
+	if err := local("GET", "/api/fields", &list); err != nil {
+		return err
+	}
+	for _, r := range list {
+		if private.MatchString(r.Path) || len(r.Raw) > 24 {
+			r.Raw, r.Text = "(hidden)", ""
+		}
+		fmt.Printf("%s | %s | %s | %s | %s | %s\n", r.Path, r.Name, r.Raw, r.Text, r.Source, r.Changed.Format(time.RFC3339))
+	}
+	return nil
+}
+
+func httpClient(certDir string) (*http.Client, error) {
+	u, _ := url.Parse(xpeng.BaseURL)
+	cfg, err := xpeng.TLSConfig(certDir, u.Host)
+	if err != nil {
+		return nil, err
+	}
+	return &http.Client{
+		Timeout:   30 * time.Second,
+		Transport: &http.Transport{TLSClientConfig: cfg, IdleConnTimeout: 30 * time.Second},
+		// Requests carry the account's tokens: never follow them elsewhere.
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	}, nil
+}
+
+func connectHA(c config, b *bridge.Bridge) {
+	if c.MQTTURL == "" {
+		slog.Warn("MQTT_URL is not set: nothing is sent to Home Assistant")
+		return
+	}
+	o := mqtt.NewClientOptions().AddBroker(c.MQTTURL).SetClientID("xpeng-bridge-"+c.ID).
+		SetUsername(c.MQTTUser).SetPassword(c.MQTTPassword).
+		SetConnectRetry(true).SetConnectRetryInterval(30*time.Second).
+		SetWill(bridge.BridgeTopic(c.ID), "offline", 1, true)
+	o.SetOnConnectHandler(func(mqtt.Client) {
+		slog.Info("connected to the home broker")
+		go b.Announce()
+	})
+	o.SetConnectionLostHandler(func(_ mqtt.Client, err error) { slog.Warn("home broker lost", "error", err) })
+	b.HA = mqtt.NewClient(o)
+	b.HA.Connect().WaitTimeout(10 * time.Second)
+}
+
+// connectCar opens the live stream. Each connection needs a fresh password.
+func connectCar(c config, api *xpeng.Client, b *bridge.Bridge) (mqtt.Client, error) {
+	first, err := api.NewMQTTAccount()
+	if err != nil {
+		return nil, err
+	}
+	addr := first.Server
+	if i := strings.Index(addr, "://"); i >= 0 {
+		addr = addr[i+3:]
+	}
+	if addr == "" {
+		addr = broker
+	}
+	host, _, err := net.SplitHostPort(addr)
+	if err != nil || !strings.HasSuffix(host, ".xiaopeng.com") {
+		return nil, fmt.Errorf("unexpected broker address %q", addr)
+	}
+	cfg, err := xpeng.TLSConfig(c.CertDir, host)
+	if err != nil {
+		return nil, err
+	}
+	next := &first
+	o := mqtt.NewClientOptions().AddBroker("ssl://" + addr).SetClientID(first.ClientID).SetTLSConfig(cfg).
+		SetProtocolVersion(4).SetKeepAlive(time.Minute).SetMaxReconnectInterval(10 * time.Minute)
+	o.SetCredentialsProvider(func() (string, string) {
+		a := next
+		next = nil
+		if a == nil {
+			fresh, err := api.NewMQTTAccount()
+			if err != nil {
+				slog.Warn("no broker credential", "error", err)
+			}
+			a = &fresh
+		}
+		return first.ClientID, a.Password
+	})
+	o.SetConnectionLostHandler(func(_ mqtt.Client, err error) { slog.Warn("car stream lost", "error", err) })
+	topic := "Xmart/Msg/User/" + api.Session().UID
+	o.SetOnConnectHandler(func(m mqtt.Client) {
+		slog.Info("connected to the car stream")
+		m.Subscribe(topic, 1, func(_ mqtt.Client, msg mqtt.Message) { b.OnFrame(msg.Payload()) })
+	})
+	m := mqtt.NewClient(o)
+	t := m.Connect()
+	if !t.WaitTimeout(40 * time.Second) {
+		m.Disconnect(0)
+		return nil, errors.New("car stream: timeout")
+	}
+	return m, t.Error()
+}
+
+func pick(list []xpeng.Vehicle, vin string) (xpeng.Vehicle, error) {
+	if vin == "" && len(list) == 1 {
+		return list[0], nil
+	}
+	for _, v := range list {
+		if vin != "" && v.VIN == vin {
+			return v, nil
+		}
+	}
+	if vin == "" && len(list) > 1 {
+		return xpeng.Vehicle{}, errors.New("the account has several cars: set XPENG_VIN")
+	}
+	return xpeng.Vehicle{}, errors.New("the account does not see the car: check that it is shared")
+}
+
+func serve() error {
+	c, err := loadConfig()
+	if err != nil {
+		return err
+	}
+	st := store(filepath.Join(c.DataDir, "session.json"))
+	session, err := st.load()
+	if err != nil {
+		return err
+	}
+	h, err := httpClient(c.CertDir)
+	if err != nil {
+		return err
+	}
+	api, err := xpeng.NewClient(h, session, st.save)
+	if err != nil {
+		return err
+	}
+	values := filepath.Join(c.DataDir, "values.json")
+	b := &bridge.Bridge{ID: c.ID, Save: func(s bridge.Snapshot) error { return writeJSON(values, s) }}
+	b.Restore(lastValues(values))
+	if c.VMURL != "" {
+		b.History = bridge.NewHistory(c.VMURL)
+	}
+	connectHA(c, b)
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	var valid atomic.Bool
+	valid.Store(api.LoggedIn())
+	loggedIn := make(chan struct{}, 1)
+	srv := &http.Server{Addr: c.Listen, ReadHeaderTimeout: 10 * time.Second, Handler: (&web.Server{
+		Client: api, Email: c.Email, Password: c.Password, PagePassword: c.PagePassword, Valid: valid.Load, Readings: b.Readings, Ask: b.Ask, AskFull: b.AskFull,
+		Done: func() {
+			slog.Info("logged in")
+			valid.Store(true)
+			select {
+			case loggedIn <- struct{}{}:
+			default:
+			}
+		},
+	}).Handler()}
+	failed := make(chan error, 1)
+	go func() { failed <- srv.ListenAndServe() }()
+	slog.Info("login page ready", "listen", c.Listen)
+
+	w := &worker{c: c, api: api, b: b}
+	defer w.close()
+	b.SetSession(valid.Load(), api.Session().LoginAt)
+	for {
+		var next <-chan time.Time
+		if valid.Load() {
+			err := w.step()
+			if errors.Is(err, xpeng.ErrLoginRequired) {
+				since := api.Session().LoginAt
+				slog.Warn("session ended", "lasted", time.Since(since).Round(time.Minute), "error", err)
+				err := api.LoginAgain(c.Email, c.Password, time.Now())
+				if err == nil {
+					slog.Info("logged in again without a captcha")
+					w.close()
+					b.SetSession(true, api.Session().LoginAt)
+					continue
+				}
+				slog.Error("open the login page", "error", err)
+				valid.Store(false)
+				b.SetSession(false, since)
+				w.close()
+				continue
+			}
+			if err != nil {
+				slog.Warn("update failed, will retry", "error", err)
+			}
+			next = time.After(c.Cloud)
+		}
+		select {
+		case <-next:
+		case <-loggedIn:
+			w.close()
+			b.SetSession(true, api.Session().LoginAt)
+		case err := <-failed:
+			return err
+		case <-ctx.Done():
+			_ = srv.Close()
+			if b.HA != nil {
+				b.HA.Publish(bridge.BridgeTopic(c.ID), 1, true, "offline").WaitTimeout(2 * time.Second)
+				b.HA.Disconnect(250)
+			}
+			return nil
+		}
+	}
+}
+
+type worker struct {
+	c    config
+	api  *xpeng.Client
+	b    *bridge.Bridge
+	car  xpeng.Vehicle
+	live mqtt.Client
+	stop chan struct{}
+}
+
+func (w *worker) close() {
+	if w.live != nil {
+		w.b.SetCar(nil, "", "")
+		close(w.stop)
+		w.live.Disconnect(250)
+		w.live = nil
+	}
+}
+
+func (w *worker) step() error {
+	if w.car.VIN == "" {
+		list, err := w.api.Vehicles()
+		if err != nil {
+			return err
+		}
+		if w.car, err = pick(list, w.c.VIN); err != nil {
+			return err
+		}
+		slog.Info("car found", "vin", "…"+w.car.VIN[max(0, len(w.car.VIN)-4):])
+	}
+	data, err := w.api.CloudState(w.car)
+	if err != nil {
+		return err
+	}
+	if err := w.b.OnCloudState(data); err != nil {
+		return fmt.Errorf("cloud state: %w", err)
+	}
+	s := w.api.Session()
+	slog.Info("cloud state read", "fields", len(w.b.Readings()), "session_age", time.Since(s.LoginAt).Round(time.Minute), "last_refresh", s.RefreshAt.Format(time.RFC3339))
+	if w.c.CarMQTT != "off" && w.live == nil {
+		m, err := connectCar(w.c, w.api, w.b)
+		if err != nil {
+			return err
+		}
+		w.live, w.stop = m, make(chan struct{})
+		w.b.SetCar(m, s.UID, w.car.VIN)
+		if w.c.CarMQTT == "query" {
+			go w.b.Poll(w.c.Parked, w.c.Active, w.stop)
+		}
+		if w.c.CarMQTT == "follow" {
+			go w.b.Follow(w.stop)
+		}
+	}
+	return nil
+}

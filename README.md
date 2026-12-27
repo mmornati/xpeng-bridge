@@ -1,0 +1,171 @@
+# xpeng-bridge
+
+A small, read-only bridge from the XPENG cloud to Home Assistant, over MQTT.
+It is one Go program in one container, and it runs outside Home Assistant.
+
+It publishes battery, range, odometer, charge state and power, position, doors,
+windows, lock, tyres and cabin temperature. Home Assistant finds them by MQTT
+discovery. It can also keep a dated history in VictoriaMetrics.
+
+> **Unofficial.** This project is not affiliated with, endorsed by or supported
+> by XPENG. It relies on a private API that can change or close at any time, and
+> XPENG could restrict an account that uses it. Check the terms that apply to
+> you, and use it at your own risk.
+
+Tested with one car, a European G6, on a real drive and real charges. Other
+models may send other values. The web page and the entity names are in French.
+
+## Thanks to xpengtoolkit
+
+This project exists because of
+[xpengtoolkit](https://github.com/xpengtoolkit/xpengtoolkit). Its authors worked
+out the protocol, the signatures, the login and the meaning of most values. The
+protocol code here is a port of theirs, under the MIT License (see `NOTICE`).
+
+xpengtoolkit is a complete Home Assistant integration. It can also control the
+car, renew its session without you, and more. If you want those features, use it.
+
+## Why a separate program
+
+We wanted less, with fewer rights:
+
+- **Home Assistant holds no XPENG secret.** An integration runs inside Home
+  Assistant and can reach everything it can. Here the account, the tokens and the
+  certificate stay in a separate container, and Home Assistant only receives
+  values over MQTT.
+- **No command exists in the code.** xpengtoolkit has a read-only setting; here
+  there is nothing to switch on. This does not limit the account itself: someone
+  who steals its password has the rights XPENG gives it.
+- **No captcha solver.** You solve the slider yourself, in your browser, when
+  XPENG asks for it. The program never answers one.
+- **A parked car is left alone.** See [Asking the car](#asking-the-car).
+
+The container has a read-only file system, no Linux capability and no shell.
+
+## What you need
+
+- Docker, and an MQTT broker that Home Assistant uses.
+- **A second XPENG account**, with the car shared to it from your main account.
+  XPENG allows one session per account, so using your own would sign your phone
+  out. Do not leave the second account signed in to the XPENG app.
+- **The app's client certificate**, which this project does not provide.
+
+### The certificate
+
+XPENG's servers use mutual TLS. Without the client certificate of the official
+app, they refuse a request before they look at any account
+(`400 No required SSL certificate was sent`). The certificate identifies the app,
+not you, and it is the same for every user.
+
+It belongs to XPENG, so it is not in this repository. **Never publish it, and
+never put it in an issue.** xpengtoolkit explains
+[how to extract it from your own copy of the app](https://github.com/xpengtoolkit/xpengtoolkit/blob/HEAD/custom_components/xpeng/certs/README.md).
+You need three files: `ca-chain.crt`, `client-cert-0.pem` and `client-key.pem`.
+
+## First login
+
+1. Put the three files in `certs/`.
+2. Create the configuration. Type the password of the second account when asked.
+
+       cp .env.example .env          # then set XPENG_EMAIL and MQTT_URL
+       mkdir -p secrets
+       read -rs P && printf %s "$P" > secrets/xpeng_password; unset P
+       openssl rand -hex 12 > secrets/login_password
+       chmod 700 secrets
+
+   On a Linux host the container runs as user 65532, which must be able to read
+   `certs/` and `secrets/`.
+
+3. Check the certificate. This uses no account.
+
+       docker compose run --rm --build xpeng-bridge probe
+
+4. Start it, then open http://localhost:8090. Any user name works; the password
+   is in `secrets/login_password`.
+
+       docker compose up -d
+       docker compose logs -f
+
+The page is plain HTTP and only listens on this machine. If you change the port
+in `compose.yaml` to reach it from elsewhere, keep it on a network you trust, and
+never open it to the internet.
+
+**Never delete the `data` volume.** It holds the device id, and a new one looks
+like a new phone to XPENG. **Never run two copies** with the same account: each
+one ends the other's session.
+
+### When the session ends
+
+The program renews its session by itself. If XPENG ends it, the program logs in
+again once with the same device id. If XPENG then wants a captcha, it stops:
+`Connexion à refaire` turns on in Home Assistant, and you log in on the page. It
+does not try after a session shorter than an hour.
+
+## Asking the car
+
+The cloud alone gives the battery, range, odometer, lock and boot. Position,
+speed, charge power, doors, windows and tyres come from the car, which sends them
+for about 35 seconds after each request. A request can wake a sleeping car, and
+that uses its 12 V battery. `CAR_MQTT` decides what is sent:
+
+| Value | What the program sends |
+|---|---|
+| `off` (default) | nothing, and it does not listen to the car |
+| `listen` | nothing, but it receives what the car sends |
+| `query` | passive queries, which the cloud nearly always answers alone |
+| `follow` | a full request every 30 s while driving and every 5 min while charging, then one when the car is locked after a drive |
+
+`follow` first needs proof that the car is awake: something the car has just
+sent, or a cloud reading that shows it moved or charged. It sends at most 1200
+full requests a day, and Home Assistant shows the count. Because it needs that
+proof, the first minutes of a drive can be missing.
+
+To send one request by hand:
+
+    docker compose exec xpeng-bridge /xpeng-bridge ask        # passive
+    docker compose exec xpeng-bridge /xpeng-bridge ask-full   # can wake the car
+
+## Settings
+
+| Variable | Default | |
+|---|---|---|
+| `XPENG_EMAIL`, `XPENG_PASSWORD` | | second account |
+| `LOGIN_PASSWORD` | | protects the login page, 12 characters or more |
+| `XPENG_VIN` | the only car | needed when the account sees several cars |
+| `MQTT_URL`, `MQTT_USER`, `MQTT_PASSWORD` | | home broker; without it, log only |
+| `MQTT_DEVICE_ID` | `car` | used in the topics and the unique ids |
+| `CAR_MQTT` | `off` | see [Asking the car](#asking-the-car) |
+| `POLL_CLOUD` | `5m` | time between two cloud readings |
+| `POLL_PARKED`, `POLL_ACTIVE` | `1h`, `1m` | passive queries, with `query` |
+| `VM_URL` | | VictoriaMetrics, for the history |
+| `TZ` | `Europe/Paris` | must be the car's time zone |
+
+Every password also exists as `NAME_FILE`.
+
+## History
+
+With `VM_URL` set, the main values are also written to VictoriaMetrics with the
+time they were received, as `xpeng_log_value{param="SOC"}` and so on. **This
+includes the car's position**: anyone who can read that database can see where
+the car has been.
+
+## Privacy
+
+http://localhost:8090/donnees lists every field read, with its meaning when
+known. Before you share anything in an issue, use this command, which hides the
+position, the VIN and the account:
+
+    docker compose exec xpeng-bridge /xpeng-bridge fields
+
+The `data` volume holds the session and the last position. Treat it as a secret.
+
+## Development
+
+    go test ./...
+
+The tests use invented values and local servers. They never contact XPENG.
+
+## License
+
+MIT, see `LICENSE`. The code ported from xpengtoolkit keeps its own notice in
+`NOTICE`.

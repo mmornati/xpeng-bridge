@@ -1,0 +1,32 @@
+{
+ "deviceId": "0123456789abcdef0123456789abcdef",
+ "teeId": "abababababababababababababababababababababababababababababababab",
+ "keys": [
+  "AQEBAQEBAQEBAQEBAQEBAQ==",
+  "AgICAgICAgICAgICAgICAg==",
+  "AwMDAwMDAwMDAwMDAwMDAw==",
+  "BAQEBAQEBAQEBAQEBAQEBA==",
+  "BQUFBQUFBQUFBQUFBQUFBQ==",
+  "BgYGBgYGBgYGBgYGBgYGBg==",
+  "BwcHBwcHBwcHBwcHBwcHBw==",
+  "CAgICAgICAgICAgICAgICA==",
+  "CQkJCQkJCQkJCQkJCQkJCQ==",
+  "CgoKCgoKCgoKCgoKCgoKCg=="
+ ],
+ "wrappedLegacy": "zxyv3JZabRnETB3fgZu5P1pZnEludmXLL79m/fa+35U00qL0pnkFpHNxH6jg3RnVkQBp9mbK6Hy5iRyKMPx+KyskdUIA4ujRYY0jwPFyfaSXOqJNWyT+IXnTO9cOBZDQBhDdAzW3cX/h0t8xL0Ja0jDXy4+EclYEeQjhxlpiu5hUI5L9XtZjN71bBPlNB4smtl5IxF+eGR3W7C0ConBzR3l4mapGCLrlfMz1zZgRbf59m8g7bQctXxwkVdwu7DUU0p4DUHEnoxabYGMLhl79g56BE8swpmaTBfMObVKef/Nm4fIpy2u6CVivyTaWmbq1OvwvIzoH8dt6lYbj5vN6UXDvyigy0+B/ZyMouiCgwHFaWbctIBCLAu1zlO4SgCqnF7zpG8SJilhHGiKNvpv9Zs8SiMMBBa3JjSOHq0vdCn1BZeBQug0Poudes8Mu5pffOGb1nDGK5Vc9TvBC3ozLsaQzj541QSqIBLUcJt95WJueAIgpBvgA7McpGvtvARPamGPTknTRdpo1HM/l8SRvNUJMnoLubUyDW2eVfwYY69GUe/lWJ6maUh3MYqUQwt4J0FBLyeg6+NhU8h/ewP/hDGF+LE5JbOkpaGzp8QX8EKYANEaKW2uOkGbvN6IanBYT",
+ "wrappedFoundation": "oNI/7PKJ4DIKafTnfAqjdSuIDmLgkabv2hP4S0VZ5m0gs/mMnufdzpGIRQgbL9tRLapfEZ9Fuj2XfUlF7RZIY/JeMCHcDF/fGWEAbGtwHZivd18WX053YarJudV5FZuEpDOPnjVBKogEtRwm33lYm/GN2sMgHIaEZOIDUMuz4iXJjz3IFv18PlZ+9YoXSP3xjy+AlIsgL+hJ23rXx1Tu8dQSUdtzbyRavBAk7uumb9KNnq2yy8VOkNh/6kvyA5g8dJKD7PCQFjfXp73srSce3INQOlofdmhYVy8vg0+yjtjeiOsFiGqET+ysvUYnMIb7IisTMGQPJjQNivFJPENI7+iC3kZfQ1OVYnYM2IV7rb6bm+lDOE2XPJLY0h0ZgodMFSPs2cvvb+Tbiv96YQU3hgroeTy8eoD1qOldCJLZH+MdufvzXaK/Eb+3WQsnmVOpkioX5jpZCzcQp0pTCgpCsKxyRqo5lFyrm4Il1GrvmaiBy6POQmo1MK0S7iMr0t+UZAelFiR7opYrA6WRtG9s2rdJejhO572zR2JbiBF7+S7yl0SRhKYKErjLp+HjiAOGc4x4VfvVrblb4yK4B6K0mRBAiwXmwbaqerCdKye9AygGPQXZJIpKEn6YO6jfJPMSql5reyv1XqVUQcYmuklP6pNLKr1qyo2d+BZ56AWO8fFBqzEotnjYALP5yHk+NzYvHSh8pm0sM3cB2S+d12nmIu+Xkl5KimLur99gVeg+LKCSiSF7hPmio5NmRp2FgjvB0Rp0sfj6TaTZMKQDMlWp9MXp8meKkE4uPtRW9KGrUnjhb6jqYp/M0xSlr8obnhki",
+ "headers": {
+  "Xp-Uid": "42",
+  "Xp-Client": "ve=3.11.0;di=0123456789abcdef0123456789abcdef",
+  "Xp-Nonce": "17000000000000001",
+  "Accept": "x",
+  "Xp-Signature": "ignored"
+ },
+ "url": "https://h.example/biz/v5/x?b=2&a=1&flag",
+ "body": "{\"vin\":\"TEST\"}",
+ "canonical": "POST&XP-CLIENT=ve=3.11.0;di=0123456789abcdef0123456789abcdef&XP-NONCE=17000000000000001&XP-UID=42&a=1&b=2&flag=&614ea937263bdf47c9b1a452e4f71ddc",
+ "secret": "test-secret",
+ "signature": "e9aa60b1af953bab13e6ba67aabb80365fc7665bf27d3ba383024820b97fad26",
+ "plaintext": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnpayload",
+ "authorization": "QGFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJPQQIDIDAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzg5YWJjZGVmJAAAAYvP5WgADGlpaWlpaWlpaWlpabTojT8xDWd3DypjiXvkSrHC6L3YslxNLyyc5vTRER88olexvoRN8yKdZzPFNV2VTdm33YubdFIWZ5zh"
+}

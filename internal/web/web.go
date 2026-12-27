@@ -1,0 +1,155 @@
+// Package web serves the login page.
+package web
+
+import (
+	"crypto/sha256"
+	"crypto/subtle"
+	"embed"
+	"encoding/json"
+	"errors"
+	"html/template"
+	"log/slog"
+	"net/http"
+	"sync"
+	"time"
+
+	"github.com/mmornati/xpeng-bridge/internal/bridge"
+	"github.com/mmornati/xpeng-bridge/internal/xpeng"
+)
+
+//go:embed page.html page.js style.css data.html
+var files embed.FS
+
+// The captcha vendor's scripts run in this page, so the page holds no secret
+// and the browser may only talk to the vendor and to us.
+const vendor = "https://*.126.net https://*.127.net https://*.163.com https://*.163yun.com https://xp-static-eur.oss-eu-central-1.aliyuncs.com"
+const policy = "default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; " +
+	"script-src 'self' 'unsafe-eval' " + vendor + "; connect-src 'self' " + vendor +
+	"; img-src 'self' data: blob: " + vendor + "; media-src " + vendor + "; font-src data: " + vendor +
+	"; style-src 'self' 'unsafe-inline' " + vendor
+
+// The data page runs no script at all: it shows where the car is.
+const dataPolicy = "default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; style-src 'self'"
+
+var dataPage = template.Must(template.New("data.html").Funcs(template.FuncMap{
+	"clock": func(t time.Time) string { return t.Local().Format("02/01 15:04:05") },
+}).ParseFS(files, "data.html"))
+
+// Server is the login page and its small API.
+type Server struct {
+	Client          *xpeng.Client
+	Email, Password string
+	PagePassword    string
+	// Valid reports whether XPENG still accepts the session.
+	Valid func() bool
+	// Readings lists what has been read from the car.
+	Readings func() []bridge.Reading
+	// Ask sends the car one passive query.
+	Ask func(time.Time) error
+	// AskFull sends one query that can wake the car.
+	AskFull func(time.Time) error
+	// Done runs after a successful login.
+	Done func()
+
+	mu sync.Mutex
+}
+
+func same(a, b string) bool {
+	x, y := sha256.Sum256([]byte(a)), sha256.Sum256([]byte(b))
+	return subtle.ConstantTimeCompare(x[:], y[:]) == 1
+}
+
+// Handler returns the protected routes.
+func (s *Server) Handler() http.Handler {
+	mux := http.NewServeMux()
+	for path, name := range map[string]string{"GET /{$}": "page.html", "GET /page.js": "page.js", "GET /style.css": "style.css"} {
+		mux.HandleFunc(path, func(w http.ResponseWriter, r *http.Request) { http.ServeFileFS(w, r, files, name) })
+	}
+	mux.HandleFunc("GET /donnees", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Security-Policy", dataPolicy)
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		if err := dataPage.Execute(w, s.Readings()); err != nil {
+			slog.Warn("data page", "error", err)
+		}
+	})
+	mux.HandleFunc("GET /api/fields", func(w http.ResponseWriter, r *http.Request) { reply(w, 200, s.Readings()) })
+	for path, ask := range map[string]func(time.Time) error{"POST /api/ask": s.Ask, "POST /api/ask-full": s.AskFull} {
+		mux.HandleFunc(path, func(w http.ResponseWriter, r *http.Request) {
+			if err := ask(time.Now()); err != nil {
+				reply(w, 409, map[string]string{"error": err.Error()})
+				return
+			}
+			reply(w, 200, map[string]string{})
+		})
+	}
+	mux.HandleFunc("GET /api/status", func(w http.ResponseWriter, r *http.Request) {
+		reply(w, 200, map[string]any{"connected": s.Valid(), "since": s.Client.Session().LoginAt})
+	})
+	mux.HandleFunc("POST /api/start", s.step(func(map[string]string) (any, error) {
+		err := s.Client.Login(s.Email, s.Password, "")
+		if errors.Is(err, xpeng.ErrCaptcha) {
+			return map[string]string{"captchaId": xpeng.CaptchaID}, nil
+		}
+		return s.finished(err)
+	}))
+	mux.HandleFunc("POST /api/slider", s.step(func(in map[string]string) (any, error) {
+		if in["validate"] == "" {
+			return nil, errors.New("captcha vide")
+		}
+		return map[string]string{}, s.Client.SubmitSlider(in["validate"])
+	}))
+	mux.HandleFunc("POST /api/finish", s.step(func(in map[string]string) (any, error) {
+		if in["guardian"] == "" {
+			return nil, errors.New("jeton vide")
+		}
+		return s.finished(s.Client.Login(s.Email, s.Password, in["guardian"]))
+	}))
+	var csrf http.CrossOriginProtection
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Security-Policy", policy)
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("Cache-Control", "no-store")
+		if _, pw, _ := r.BasicAuth(); !same(pw, s.PagePassword) {
+			w.Header().Set("WWW-Authenticate", `Basic realm="xpeng-bridge"`)
+			http.Error(w, "mot de passe requis", http.StatusUnauthorized)
+			return
+		}
+		csrf.Handler(mux).ServeHTTP(w, r)
+	})
+}
+
+func (s *Server) finished(err error) (any, error) {
+	if err == nil {
+		s.Done()
+	}
+	return map[string]string{}, err
+}
+
+func (s *Server) step(f func(map[string]string) (any, error)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		in := map[string]string{}
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&in); err != nil {
+			reply(w, 400, map[string]string{"error": "requête invalide"})
+			return
+		}
+		out, err := f(in)
+		if err != nil {
+			slog.Warn("login step failed", "step", r.URL.Path, "error", err)
+			msg := "XPENG a refusé : " + err.Error()
+			if errors.Is(err, xpeng.ErrCaptcha) {
+				msg = "XPENG redemande un captcha : il n'a pas accepté celui-ci."
+			}
+			reply(w, 502, map[string]string{"error": msg})
+			return
+		}
+		reply(w, 200, out)
+	}
+}
+
+func reply(w http.ResponseWriter, code int, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(code)
+	_ = json.NewEncoder(w).Encode(v)
+}
