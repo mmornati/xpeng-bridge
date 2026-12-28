@@ -1,13 +1,15 @@
-// Package web serves the login page.
+// Package web serves the login page, the data read and the import of an export.
 package web
 
 import (
+	"context"
 	"crypto/sha256"
 	"crypto/subtle"
 	"embed"
 	"encoding/json"
 	"errors"
 	"html/template"
+	"io"
 	"log/slog"
 	"net/http"
 	"strings"
@@ -15,11 +17,12 @@ import (
 	"time"
 
 	"github.com/mmornati/xpeng-bridge/internal/bridge"
+	"github.com/mmornati/xpeng-bridge/internal/export"
 	"github.com/mmornati/xpeng-bridge/internal/i18n"
 	"github.com/mmornati/xpeng-bridge/internal/xpeng"
 )
 
-//go:embed page.html page.js style.css data.html
+//go:embed page.html page.js style.css data.html import.html import.js
 var files embed.FS
 
 // The captcha vendor's scripts run in this page, so the page holds no secret
@@ -33,9 +36,12 @@ const policy = "default-src 'none'; base-uri 'none'; form-action 'none'; frame-a
 // The data page runs no script at all: it shows where the car is.
 const dataPolicy = "default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; style-src 'self'"
 
+// The import page only runs our own script and only talks to us.
+const importPolicy = dataPolicy + "; script-src 'self'; connect-src 'self'"
+
 var pages = template.Must(template.New("").Option("missingkey=error").Funcs(template.FuncMap{
 	"clock": func(t time.Time) string { return t.Local().Format("2006-01-02 15:04:05") },
-}).ParseFS(files, "page.html", "data.html"))
+}).ParseFS(files, "page.html", "data.html", "import.html"))
 
 // Server is the login page and its small API.
 type Server struct {
@@ -54,8 +60,11 @@ type Server struct {
 	AskFull func(time.Time) error
 	// Done runs after a successful login.
 	Done func()
+	// Import adds an export from XPENG to the history, nil without a database.
+	Import func(context.Context, *export.Data) (export.Summary, error)
 
-	mu sync.Mutex
+	mu        sync.Mutex
+	importing sync.Mutex
 }
 
 func same(a, b string) bool {
@@ -66,7 +75,7 @@ func same(a, b string) bool {
 // Handler returns the protected routes.
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
-	for path, name := range map[string]string{"GET /page.js": "page.js", "GET /style.css": "style.css"} {
+	for path, name := range map[string]string{"GET /page.js": "page.js", "GET /style.css": "style.css", "GET /import.js": "import.js"} {
 		mux.HandleFunc(path, func(w http.ResponseWriter, r *http.Request) { http.ServeFileFS(w, r, files, name) })
 	}
 	show := func(w http.ResponseWriter, page string, data any) {
@@ -84,6 +93,14 @@ func (s *Server) Handler() http.Handler {
 		}{s.Texts, s.Readings()})
 	})
 	mux.Handle("GET /donnees", http.RedirectHandler("/data", http.StatusMovedPermanently)) // its first address
+	mux.HandleFunc("GET /import", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Security-Policy", importPolicy)
+		show(w, "import.html", struct {
+			Texts i18n.Texts
+			Ready bool
+		}{s.Texts, s.Import != nil})
+	})
+	mux.HandleFunc("POST /api/import", s.addExport)
 	mux.HandleFunc("GET /api/fields", func(w http.ResponseWriter, r *http.Request) { reply(w, 200, s.Readings()) })
 	for path, ask := range map[string]func(time.Time) error{"POST /api/ask": s.Ask, "POST /api/ask-full": s.AskFull} {
 		mux.HandleFunc(path, func(w http.ResponseWriter, r *http.Request) {
@@ -128,6 +145,50 @@ func (s *Server) Handler() http.Handler {
 		}
 		csrf.Handler(mux).ServeHTTP(w, r)
 	})
+}
+
+const maxUpload = 1 << 30 // the unpacked files of 30 days are about 175 MB
+
+func (s *Server) addExport(w http.ResponseWriter, r *http.Request) {
+	refuse := func(code int, text string) { reply(w, code, map[string]string{"error": text}) }
+	if s.Import == nil {
+		refuse(http.StatusNotFound, s.Texts.Page["import_no_database"])
+		return
+	}
+	if !s.importing.TryLock() {
+		refuse(http.StatusConflict, s.Texts.Page["import_busy"])
+		return
+	}
+	defer s.importing.Unlock()
+	r.Body = http.MaxBytesReader(w, r.Body, maxUpload)
+	parts, err := r.MultipartReader()
+	if err != nil {
+		refuse(http.StatusBadRequest, "invalid request")
+		return
+	}
+	data := &export.Data{}
+	for {
+		part, err := parts.NextPart()
+		if err == io.EOF {
+			break
+		}
+		if err == nil {
+			err = data.Add(part.FileName(), part) // in memory only: the files carry the VIN
+		}
+		if err != nil {
+			slog.Warn("export not read", "error", err)
+			refuse(http.StatusBadRequest, err.Error())
+			return
+		}
+	}
+	sum, err := s.Import(r.Context(), data)
+	if err != nil {
+		slog.Warn("export not added", "error", err)
+		refuse(http.StatusBadGateway, err.Error())
+		return
+	}
+	slog.Info("export added", "stretches", sum.Added, "known", sum.Known, "points", sum.Points)
+	reply(w, http.StatusOK, sum)
 }
 
 func (s *Server) finished(err error) (any, error) {

@@ -1,0 +1,33 @@
+<!doctype html>
+{{$t := .Texts.Page}}<html lang="{{$t.lang}}">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{{$t.import_title}}</title>
+<link rel="stylesheet" href="/style.css">
+<main class="text">
+  <h1>{{$t.import_title}}</h1>
+  <p>{{$t.import_help}}</p>
+  {{if .Ready}}<label id="drop">
+    <span>{{$t.import_drop}}</span>
+    <input id="files" type="file" accept=".zip,.csv" multiple>
+  </label>
+  <p id="status" role="status"></p>
+  {{else}}<p><strong>{{$t.import_no_database}}</strong></p>{{end}}
+  <h2>{{$t.export_how}}</h2>
+  <ol>
+    <li>{{$t.export_step_open}} <a href="https://www.xpeng.com/data-act/my-data" rel="noreferrer" target="_blank">www.xpeng.com/data-act/my-data</a></li>
+    <li>{{$t.export_step_ask}}</li>
+    <li>{{$t.export_step_download}}</li>
+  </ol>
+  <h2>{{$t.share_how}}</h2>
+  <p>{{$t.share_help}}</p>
+  <ol>
+    <li>{{$t.share_step_open}}</li>
+    <li>{{$t.share_step_add}}</li>
+  </ol>
+  <p>{{$t.share_warning}}</p>
+  <p><a href="/">{{$t.login_link}}</a></p>
+</main>
+{{if .Ready}}<script id="texts" type="application/json">{{$t}}</script>
+<script src="/import.js"></script>{{end}}
+</html>

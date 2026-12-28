@@ -152,7 +152,7 @@ Every password also exists as `NAME_FILE`.
 ## Languages
 
 `LANGUAGE` sets the language of the entity names, of text states such as
-`charging`, and of the two pages: `en`, `fr`, `de`, `nl`, `sv`, `da`, `nb` or
+`charging`, and of the pages: `en`, `fr`, `de`, `nl`, `sv`, `da`, `nb` or
 `sk`. The pages are only translated into French. The entity ids are in English in
 every language, for example `sensor.xpeng_charge_state`. Home Assistant sees a
 text state as it is written, so an automation that waits for `charging` must be
@@ -170,6 +170,28 @@ With `VM_URL` set, the main values are also written to VictoriaMetrics with the
 time they were received, as `xpeng_log_value{param="SOC"}` and so on. **This
 includes the car's position**: anyone who can read that database can see where
 the car has been.
+
+### Filling the holes with XPENG's export
+
+XPENG gives the owner, under the EU Data Act, what the car recorded in the last 30
+days. Ask for it at https://www.xpeng.com/data-act/my-data, then drop the ZIP on
+http://localhost:8090/import. That page lists the steps. The program never asks
+for an export by itself.
+
+The export has one row per second while the car is awake, and no position. It is
+written with the label `source="xpeng_export"`:
+
+- speed, odometer, state of charge, battery voltage, current and temperatures as
+  `wican_log_value`, the series of a [WiCAN](https://github.com/meatpiHQ/wican-fw)
+  dongle, because they are the same quantities at the same pace. A period in which
+  that series already has something is left out.
+- charge power, tyres, accelerations, steering wheel, pedals and motor torque as
+  `xpeng_log_value`. A minute that has them already is skipped.
+
+XPENG rounds the state of charge to one percent. Between two changes it is worked
+out from the battery current. The files are read in memory and not kept. To take
+everything back out, call VictoriaMetrics with
+`/api/v1/admin/tsdb/delete_series?match[]={source="xpeng_export"}`.
 
 ## Privacy
 

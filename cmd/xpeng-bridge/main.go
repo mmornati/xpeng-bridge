@@ -25,6 +25,7 @@ import (
 	mqtt "github.com/eclipse/paho.mqtt.golang"
 
 	"github.com/mmornati/xpeng-bridge/internal/bridge"
+	"github.com/mmornati/xpeng-bridge/internal/export"
 	"github.com/mmornati/xpeng-bridge/internal/web"
 	"github.com/mmornati/xpeng-bridge/internal/xpeng"
 )
@@ -264,7 +265,7 @@ func serve() error {
 	var valid atomic.Bool
 	valid.Store(api.LoggedIn())
 	loggedIn := make(chan struct{}, 1)
-	srv := &http.Server{Addr: c.Listen, ReadHeaderTimeout: 10 * time.Second, Handler: (&web.Server{
+	pages := &web.Server{
 		Client: api, Email: c.Email, Password: c.Password, PagePassword: c.PagePassword, Texts: c.Texts, Valid: valid.Load, Readings: b.Readings, Ask: b.Ask, AskFull: b.AskFull,
 		Done: func() {
 			slog.Info("logged in")
@@ -274,7 +275,13 @@ func serve() error {
 			default:
 			}
 		},
-	}).Handler()}
+	}
+	if c.VMURL != "" {
+		pages.Import = func(ctx context.Context, d *export.Data) (export.Summary, error) {
+			return export.Import(ctx, c.VMURL, d)
+		}
+	}
+	srv := &http.Server{Addr: c.Listen, ReadHeaderTimeout: 10 * time.Second, Handler: pages.Handler()}
 	failed := make(chan error, 1)
 	go func() { failed <- srv.ListenAndServe() }()
 	slog.Info("login page ready", "listen", c.Listen)
