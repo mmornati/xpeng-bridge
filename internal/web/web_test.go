@@ -436,7 +436,7 @@ func TestAutomaticExport(t *testing.T) {
 	if code, body := call("POST", "/api/export", `{"cookie":"no"}`); code != 502 || !strings.Contains(body, texts.Page["auto_wrong_cookie"]) {
 		t.Errorf("not a cookie: %d %s", code, body)
 	}
-	if code, body := call("POST", "/api/export", `{"cookie":"ffffffffffffffffffffffffffffffff"}`); code != 502 || !strings.Contains(body, "reconnecte-toi") || s.Portal.Status().On {
+	if code, body := call("POST", "/api/export", `{"cookie":"ffffffffffffffffffffffffffffffff"}`); code != 502 || !strings.Contains(body, "n’accepte pas cette session") || s.Portal.Status().On {
 		t.Errorf("an old cookie: %d %s", code, body)
 	}
 	if code, body := call("POST", "/api/export", good); code != 200 || !strings.Contains(body, `"on":true`) || strings.Contains(body, cookie) {

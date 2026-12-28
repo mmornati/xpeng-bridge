@@ -26,6 +26,7 @@ type site struct {
 	status   string // of the request
 	limited  bool
 	broken   bool // the file cannot be read
+	down     int  // answers 502 this many times
 	submits  []map[string]any
 	files    int
 	requests int
@@ -36,6 +37,17 @@ func (s *site) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	s.requests++
 	reply := func(code int, data any) {
 		_ = json.NewEncoder(w).Encode(map[string]any{"code": code, "msg": "test", "data": data})
+	}
+	if s.down > 0 {
+		s.down--
+		w.WriteHeader(http.StatusBadGateway)
+		reply(502, nil)
+		return
+	}
+	if !strings.Contains(r.Header.Get("Accept"), "*/*") { // as the real one does
+		w.WriteHeader(http.StatusBadGateway)
+		reply(502, nil)
+		return
 	}
 	c, err := r.Cookie(sessionCookie)
 	if err != nil || c.Value != s.session {
@@ -53,7 +65,7 @@ func (s *site) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewDecoder(r.Body).Decode(&body)
 		redirect, _ = body["frontRedirect"].(string)
 	}
-	if !strings.HasSuffix(redirect, "/fr/data-act/my-data") || r.Header.Get("country") != "FR" || r.Header.Get("language") != "fr-FR" {
+	if !strings.HasSuffix(redirect, "/fr/data-act/my-data") || r.Header.Get("country") != "FR" || r.Header.Get("language") != "fr-FR" || r.Header.Get("timezone") == "" {
 		s.t.Errorf("%s: redirect %q, headers %v", r.URL.Path, redirect, r.Header)
 	}
 	switch r.Method + " " + strings.TrimPrefix(r.URL.Path, api) {
@@ -99,6 +111,7 @@ func setup(t *testing.T) (*site, *Portal, *State, *int) {
 	s.fileHost = files.URL
 	saved, imports := &State{}, new(int)
 	p := New(State{})
+	p.Pause = 0
 	p.Site, p.Web, p.Files = web.URL, web.Client(), files.Client()
 	p.Save = func(s State) error { *saved = s; return nil }
 	p.Import = func(context.Context, *export.Data) (export.Summary, error) {
@@ -154,7 +167,7 @@ func TestAWeek(t *testing.T) {
 func TestTheSessionEnds(t *testing.T) {
 	s, p, saved, _ := setup(t)
 	now := time.Now()
-	if err := p.Connect(t.Context(), "Cookie: a=b; wasxuid=1; "+sessionCookie+"="+good); err != nil || len(saved.Cookies) != 2 {
+	if err := p.Connect(t.Context(), "Cookie: a={\"b\": 1}; wasxuid=1; "+sessionCookie+"="+good); err != nil || len(saved.Cookies) != 2 {
 		t.Fatalf("%v, %d cookies", err, len(saved.Cookies))
 	}
 	p.step(t.Context(), now)
@@ -221,6 +234,22 @@ func TestFailures(t *testing.T) {
 	s.fileHost = "http://127.0.0.1:1"
 	if _, err := p.download(t.Context(), "R1"); err == nil || !strings.Contains(err.Error(), "https") {
 		t.Errorf("a file without TLS: %v", err)
+	}
+}
+
+func TestTheWebsiteIsDown(t *testing.T) {
+	s, p, _, _ := setup(t)
+	s.down = 2
+	if err := p.Connect(t.Context(), good); !errors.Is(err, ErrBroken) || p.Status().On {
+		t.Errorf("down: %v", err)
+	}
+	s.down = 1
+	if err := p.Connect(t.Context(), good); err != nil {
+		t.Errorf("down once: %v", err)
+	}
+	s.down = 1
+	if d := p.step(t.Context(), time.Now()); d != retry || p.Status().SignedOut || len(s.submits) != 0 {
+		t.Errorf("down later: %v %+v", d, p.Status())
 	}
 }
 
