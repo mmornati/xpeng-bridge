@@ -58,10 +58,10 @@ second account that you share the car with.
 
 | I want | XPENG accounts | App's certificate | Turn on | You get |
 |---|:---:|:---:|---|---|
-| **The history only** | 1, yours | no | Exports and history | Grafana and CSV, second by second |
-| **The history, and a reminder in Home Assistant** | 1, yours | no | Exports and history, Home Assistant | the same, plus the date of the last automatic export and a sensor that says when it needs a new login |
+| **The history only** | 1, yours | no | History | Grafana and CSV, second by second |
+| **The history, and a reminder in Home Assistant** | 1, yours | no | History, Home Assistant | the same, plus the date of the last automatic export and a sensor that says when it needs a new login |
 | **The live car in Home Assistant** | 2 | yes | Live data, Home Assistant | the entities of the car; [no database needed](#home-assistant-alone) |
-| **The live car, without Home Assistant** | 2 | yes | Live data, Exports and history | the main live values in Grafana and CSV, and all of them on a page |
+| **The live car, without Home Assistant** | 2 | yes | Live data, History | the main live values in Grafana and CSV, and all of them on a page |
 | **Everything** | 2 | yes | all three | the history from both ways in, and the entities |
 
 Start with the first one. The rest is added later on the same page, without losing
@@ -100,7 +100,7 @@ the database that keeps the history, and [Grafana](#grafana) with the dashboards
 `--profile grafana` out if you do not want it.
 
 1. **Set it up.** The logs give a code. Open http://localhost:8090: any user name works,
-   and the code is the password. Choose a password, keep "Exports and history" on, and
+   and the code is the password. Choose a password, keep "History" on, and
    save. The program starts again by itself.
 2. **Ask XPENG for your export.** http://localhost:8090/import says how.
 3. **Add it.** Choose the ZIP on that page and press "Add to the history".
@@ -188,7 +188,7 @@ say how to add it.
 ### Home Assistant alone
 
 If Home Assistant's own history is enough, you do not need VictoriaMetrics, and you do
-without the exports, the CSV and the dashboards. Turn "Exports and history" off on the
+without the exports, the CSV and the dashboards. Turn "History" off on the
 setup page, then:
 
     docker compose stop victoriametrics

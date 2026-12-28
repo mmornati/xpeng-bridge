@@ -19,11 +19,11 @@
 
   // What each choice means, in words. The key is exports, live, Home Assistant.
   const SAY = {
-    "000": ["Nothing is on", "Turn on at least the exports or the live data.", ""],
+    "000": ["Nothing is on", "Turn on at least the history or the live data.", ""],
     "100": ["The history only", "Your main account is enough: no second account, no certificate. You add the export, by hand or every week, and look at it in Grafana.", "1 account"],
     "101": ["The history, and a reminder", "Home Assistant cannot receive the past. It gets the date of the last automatic export and a sensor that says when it needs a new login. The history stays in Grafana and CSV.", "1 account"],
     "010": ["The live car, on a page", "Without the database and Home Assistant, the live values are only shown on the page of the program. Turn on one of the two to use them.", "2 accounts, certificate"],
-    "011": ["The live car in Home Assistant", "The entities of the car, and Home Assistant's own history. VictoriaMetrics can be left out.", "2 accounts, certificate"],
+    "011": ["The live car in Home Assistant", "The entities of the car, and Home Assistant's own history. VictoriaMetrics can be left out. Turn on the history to keep the main live values there too.", "2 accounts, certificate"],
     "110": ["The history and the live car", "The main live values join the exports in the database. All the live values are on the page of the program.", "2 accounts, certificate"],
     "111": ["Everything", "The past, second by second, and the present, in the database. The car's state in Home Assistant, for your automations.", "2 accounts, certificate"],
   };
