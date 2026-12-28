@@ -112,6 +112,14 @@ func Discovery(id string, t i18n.Texts) (string, []byte) {
 		"p": "sensor", "name": t.Entities["last_query"], "unique_id": "xpeng_" + id + "_last_query",
 		"device_class": "timestamp", "state_topic": base + "/last_query", "availability": alive,
 	}
+	cmps["software"] = map[string]any{
+		"p": "update", "name": t.Entities["software"], "unique_id": "xpeng_" + id + "_software",
+		"device_class": "firmware", "state_topic": base + "/software", "availability": alive,
+	}
+	cmps["picture"] = map[string]any{
+		"p": "image", "name": t.Entities["picture"], "unique_id": "xpeng_" + id + "_picture",
+		"content_type": "image/png", "image_topic": base + "/picture", "availability": alive,
+	}
 	for _, d := range sensors {
 		cmps[d.key] = map[string]any{
 			"p": "sensor", "name": t.Entity(d.key, strings.TrimPrefix(d.path, "instant.")), "unique_id": "xpeng_" + id + "_" + d.key,

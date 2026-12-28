@@ -27,6 +27,8 @@ type fake struct {
 	slider, stale, dead     bool
 	trusted                 bool // no captcha for this device
 	refreshes, logins       int
+	denied                  int    // code that refuses the software version
+	offered                 string // software update waiting
 	access, refresh, secret string
 }
 
@@ -124,6 +126,21 @@ func (f *fake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		out(200, 200, map[string]any{"list": []any{map[string]string{"vin": "TESTVIN", "vehicleTypeCode": "F"}}})
+	case "/ota/remote/v1/vehicle/getOsVersion":
+		if r.Method != "GET" || r.URL.Query().Get("vin") != "TESTVIN" {
+			f.t.Errorf("%s %s", r.Method, r.URL)
+		}
+		if f.denied != 0 {
+			out(403, f.denied, nil)
+			return
+		}
+		out(200, 200, map[string]string{"osVersion": "5.9.0", "osName": "XOS"})
+	case "/ota/remote/v1/vehicle/getUpgradeInfo":
+		if f.offered == "" {
+			out(200, 14000002, nil)
+			return
+		}
+		out(200, 200, map[string]any{"upgradeId": 7, "osVersion": f.offered})
 	default:
 		f.t.Errorf("unexpected call to %s", r.URL.Path)
 	}
@@ -281,5 +298,38 @@ func TestPageTexts(t *testing.T) {
 	got := map[string]string{}
 	if err := json.Unmarshal([]byte(embedded), &got); err != nil || got["done"] != texts.Page["done"] || !strings.Contains(w.Body.String(), `<html lang="en">`) {
 		t.Fatalf("page: %v\n%s", err, w.Body)
+	}
+}
+
+func TestSoftware(t *testing.T) {
+	f := newFake(t)
+	f.trusted = true
+	api := httptest.NewServer(f)
+	defer api.Close()
+	c, err := xpeng.NewClient(api.Client(), xpeng.Session{DeviceID: f.device}, func(xpeng.Session) error { return nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.Base = api.URL
+	if err := c.Login("a@b.test", "synthetic", ""); err != nil {
+		t.Fatal(err)
+	}
+	car := xpeng.Vehicle{VIN: "TESTVIN"}
+	if s, err := c.Software(car); err != nil || s.Version != "5.9.0" || s.Latest != "5.9.0" {
+		t.Fatalf("up to date: %+v %v", s, err)
+	}
+	f.offered = "5.10.0"
+	if s, err := c.Software(car); err != nil || s.Version != "5.9.0" || s.Latest != "5.10.0" {
+		t.Fatalf("update waiting: %+v %v", s, err)
+	}
+	// XPENG can refuse this to a shared account with any code: the session stays.
+	for _, f.denied = range []int{5000000, 12010101, 12110009} {
+		_, err := c.Software(car)
+		if err == nil || errors.Is(err, xpeng.ErrLoginRequired) || strings.Contains(err.Error(), "TESTVIN") || f.refreshes != 0 {
+			t.Fatalf("refused with %d: %v, %d refreshes", f.denied, err, f.refreshes)
+		}
+		if _, err := c.Vehicles(); err != nil {
+			t.Fatalf("after a refusal with %d: %v", f.denied, err)
+		}
 	}
 }

@@ -63,6 +63,8 @@ type Bridge struct {
 	day        string
 	seq        int
 	since      time.Time
+	software   *Software // nil until known
+	picture    []byte
 }
 
 // Snapshot is what the bridge knows. It holds the car's position.
@@ -121,6 +123,7 @@ func (b *Bridge) Announce() {
 	b.publish(BridgeTopic(b.ID), []byte("online"))
 	b.publishSession()
 	b.publishState()
+	b.publishExtras()
 	b.newDay(time.Now())
 	b.publishQueries()
 }

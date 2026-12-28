@@ -155,7 +155,9 @@
     "login_required": "Connexion à refaire",
     "session_since": "Dernière connexion",
     "queries": "Demandes à la voiture aujourd'hui",
-    "last_query": "Dernière demande à la voiture"
+    "last_query": "Dernière demande à la voiture",
+    "software": "Logiciel",
+    "picture": "Image de la voiture"
   },
   "page": {
     "login_title": "Connexion XPENG",

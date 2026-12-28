@@ -323,6 +323,9 @@ type worker struct {
 	car  xpeng.Vehicle
 	live mqtt.Client
 	stop chan struct{}
+	// pictured is the address of the picture already sent.
+	pictured string
+	extrasAt time.Time // next reading of what rarely changes
 }
 
 func (w *worker) close() {
@@ -368,5 +371,60 @@ func (w *worker) step() error {
 			go w.b.Follow(w.stop)
 		}
 	}
+	if now := time.Now(); now.After(w.extrasAt) {
+		w.extrasAt = now.Add(extrasEvery)
+		if err := w.extras(); err != nil {
+			w.extrasAt = now.Add(extrasRetry)
+			slog.Warn("software version or picture not read, will retry", "error", err)
+		}
+	}
 	return nil
+}
+
+const (
+	extrasEvery = 6 * time.Hour
+	extrasRetry = time.Hour
+)
+
+// extras reads the software version and the picture, from XPENG's servers only.
+func (w *worker) extras() error {
+	s, err := w.api.Software(w.car)
+	if s.Version != "" {
+		w.b.SetSoftware(bridge.Software{Installed: s.Version, Latest: s.Latest, Title: s.Name, Notes: s.Notes})
+		slog.Info("software version read", "installed", s.Version, "latest", s.Latest)
+	}
+	address := w.car.Picture()
+	if address == "" || address == w.pictured {
+		return err
+	}
+	image, failed := picture(address)
+	if failed == nil {
+		w.b.SetPicture(image)
+		w.pictured = address
+	}
+	return errors.Join(err, failed)
+}
+
+const pictureMax = 5 << 20
+
+// picture downloads the car's picture. The request carries no token.
+func picture(address string) ([]byte, error) {
+	if !strings.HasPrefix(address, "https://") {
+		return nil, errors.New("picture: not an https address")
+	}
+	resp, err := (&http.Client{Timeout: 30 * time.Second}).Get(address)
+	if err != nil {
+		return nil, fmt.Errorf("picture: %w", err)
+	}
+	defer resp.Body.Close()
+	b, err := io.ReadAll(io.LimitReader(resp.Body, pictureMax+1))
+	switch {
+	case err != nil:
+		return nil, fmt.Errorf("picture: %w", err)
+	case resp.StatusCode != http.StatusOK:
+		return nil, fmt.Errorf("picture: %s", resp.Status)
+	case len(b) > pictureMax || !strings.HasPrefix(http.DetectContentType(b), "image/"):
+		return nil, errors.New("picture: too large or not a picture")
+	}
+	return b, nil
 }

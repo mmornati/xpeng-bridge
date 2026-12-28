@@ -65,3 +65,19 @@ func TestKeyPoolAndEnvelope(t *testing.T) {
 		t.Fatal("a wrong device id must not yield keys")
 	}
 }
+
+func TestPicture(t *testing.T) {
+	for appearance, want := range map[string]string{
+		`{"pictureLeft":"https://a/l.png","picture":"https://a/p.png"}`: "https://a/l.png",
+		`{"picture":"https://a/p.png"}`:                                 "https://a/p.png",
+		`null`:                                                          "", `[]`: "", `"x"`: "",
+	} {
+		var v Vehicle
+		if err := json.Unmarshal([]byte(`{"vin":"TESTVIN","vehicleAppearance":`+appearance+`}`), &v); err != nil || v.VIN != "TESTVIN" || v.Picture() != want {
+			t.Errorf("%s: %v %q", appearance, err, v.Picture())
+		}
+	}
+	if (Vehicle{}).Picture() != "" {
+		t.Error("a picture out of nothing")
+	}
+}
