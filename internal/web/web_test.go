@@ -29,6 +29,7 @@ type fake struct {
 	refreshes, logins       int
 	denied                  int    // code that refuses the software version
 	messages                any    // vehicle messages
+	none                    int    // code for no software update
 	offered                 string // software update waiting
 	access, refresh, secret string
 }
@@ -138,7 +139,7 @@ func (f *fake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		out(200, 200, map[string]string{"osVersion": "5.9.0", "osName": "XOS"})
 	case "/ota/remote/v1/vehicle/getUpgradeInfo":
 		if f.offered == "" {
-			out(200, 14000002, nil)
+			out(200, f.none, nil)
 			return
 		}
 		out(200, 200, map[string]any{"upgradeId": 7, "osVersion": f.offered})
@@ -322,8 +323,10 @@ func TestSoftware(t *testing.T) {
 		t.Fatal(err)
 	}
 	car := xpeng.Vehicle{VIN: "TESTVIN"}
-	if s, err := c.Software(car); err != nil || s.Version != "5.9.0" || s.Latest != "5.9.0" {
-		t.Fatalf("up to date: %+v %v", s, err)
+	for _, f.none = range []int{14000002, 14000027} {
+		if s, err := c.Software(car); err != nil || s.Version != "5.9.0" || s.Latest != "5.9.0" {
+			t.Fatalf("up to date, code %d: %+v %v", f.none, s, err)
+		}
 	}
 	f.offered = "5.10.0"
 	if s, err := c.Software(car); err != nil || s.Version != "5.9.0" || s.Latest != "5.10.0" {
@@ -362,14 +365,14 @@ func TestMessages(t *testing.T) {
 		t.Fatalf("no message: %v %v", list, err)
 	}
 	f.messages = []map[string]any{
-		{"id": "2", "createTime": "2026-10-27 10:05:20.0000", "messageContent": `{"msgContent":{"title":"T","description":"<p>a &amp; b<br/>c</p>"}}`},
+		{"id": "2", "createTime": "2026-10-27 10:05:20.0000", "messageContent": `{"msgContent":{"title":"T","description":"<p>a &amp; b<br/>c</p><p class=\"x\">d</p>"}}`},
 		{"id": "1", "createTime": "2026-10-26 10:05:20.0000", "messageContent": "not JSON"},
 	}
 	list, err := c.ListMessages()
 	if err != nil || len(list) != 2 {
 		t.Fatalf("messages: %v %v", list, err)
 	}
-	if list[0].Text != "not JSON" || list[1] != (xpeng.Message{ID: "2", Category: "XPMOBILE-VEH", Time: "2026-10-27 10:05:20", Title: "T", Text: "a & b\nc"}) {
+	if list[0].Text != "not JSON" || list[1] != (xpeng.Message{ID: "2", Category: "XPMOBILE-VEH", Time: "2026-10-27 10:05:20", Title: "T", Text: "a & b\nc\nd"}) {
 		t.Fatalf("messages: %+v", list)
 	}
 }

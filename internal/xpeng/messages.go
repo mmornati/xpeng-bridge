@@ -55,7 +55,7 @@ func (i messageItem) message(category string) Message {
 }
 
 var (
-	lineBreak = regexp.MustCompile(`(?i)<br\s*/?>`)
+	lineBreak = regexp.MustCompile(`(?i)<br\s*/?>|</(p|div|li)>`)
 	tag       = regexp.MustCompile(`<[^>]+>`)
 )
 

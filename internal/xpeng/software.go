@@ -3,6 +3,7 @@ package xpeng
 import (
 	"errors"
 	"net/url"
+	"slices"
 )
 
 // Software is what XPENG says about the car's software.
@@ -20,8 +21,9 @@ type softwareInfo struct {
 	Notes     string `json:"releaseNotesUrl"`
 }
 
-// noUpgrade is the code for a car that has no update waiting.
-const noUpgrade = 14000002
+// noUpgrade lists the codes for a car that has no update waiting. The first
+// comes from xpengtoolkit, the second was seen on a European G6.
+var noUpgrade = []int64{14000002, 14000027}
 
 // Software reads the installed version and the one offered. It never contacts
 // the car.
@@ -38,7 +40,7 @@ func (c *Client) Software(v Vehicle) (Software, error) {
 	err := c.optional(request{method: "GET", path: "/ota/remote/v1/vehicle/getUpgradeInfo?vin=" + vin + "&upgradeId=0"}, &next)
 	var api *APIError
 	switch {
-	case errors.As(err, &api) && api.Code == noUpgrade, err == nil && next.UpgradeID == 0:
+	case errors.As(err, &api) && slices.Contains(noUpgrade, api.Code), err == nil && next.UpgradeID == 0:
 		s.Latest = s.Version
 	case err != nil:
 		return s, err
