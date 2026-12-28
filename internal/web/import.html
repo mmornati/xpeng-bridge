@@ -13,7 +13,26 @@
   </label>
   <p id="status" role="status"></p>
   {{else}}<p><strong>{{$t.import_no_database}}</strong></p>{{end}}
-  <h2>{{$t.export_how}}</h2>
+  {{if .Ready}}<h2>{{$t.auto_title}}</h2>
+  <p>{{$t.auto_help}}</p>
+  <p id="auto-status" role="status"></p>
+  <form id="auto">
+    <label>{{$t.auto_field}} <code>wasxid-xp_website_oversea</code>
+      <input id="cookie" type="password" autocomplete="off" required></label>
+    <button>{{$t.auto_connect}}</button>
+    <button id="auto-off" type="button" hidden>{{$t.auto_off}}</button>
+  </form>
+  <details>
+    <summary>{{$t.auto_how}}</summary>
+    <ol>
+      <li>{{$t.auto_step_login}} <a href="https://www.xpeng.com/data-act/my-data" rel="noreferrer" target="_blank">www.xpeng.com/data-act/my-data</a></li>
+      <li>{{$t.auto_step_tools}}</li>
+      <li>{{$t.auto_step_copy}}</li>
+      <li>{{$t.auto_step_close}}</li>
+    </ol>
+    <p>{{$t.auto_warning}}</p>
+  </details>
+  {{end}}<h2>{{$t.export_how}}</h2>
   <ol>
     <li>{{$t.export_step_open}} <a href="https://www.xpeng.com/data-act/my-data" rel="noreferrer" target="_blank">www.xpeng.com/data-act/my-data</a></li>
     <li>{{$t.export_step_ask}}</li>

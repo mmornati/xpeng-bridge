@@ -127,6 +127,8 @@
     "location": "Locatie",
     "login_required": "Aanmelden vereist",
     "session_since": "Laatste aanmelding",
+    "export_login_required": "Aanmelding voor export vereist",
+    "last_export": "Laatste export",
     "queries": "Verzoeken aan de auto vandaag",
     "last_query": "Laatste verzoek aan de auto",
     "software": "Software",

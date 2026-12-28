@@ -144,6 +144,7 @@ To send one request by hand:
 | `POLL_CLOUD` | `5m` | time between two cloud readings |
 | `POLL_PARKED`, `POLL_ACTIVE` | `1h`, `1m` | passive queries, with `query` |
 | `VM_URL` | | VictoriaMetrics, for the history |
+| `EXPORT_LOCALE` | `fr-FR` | version of XPENG's website used by the automatic exports |
 | `LANGUAGE` | `en` | see [Languages](#languages) |
 | `TZ` | `Europe/Paris` | must be the car's time zone |
 
@@ -175,8 +176,17 @@ the car has been.
 
 XPENG gives the owner, under the EU Data Act, what the car recorded in the last 30
 days. Ask for it at https://www.xpeng.com/data-act/my-data, then drop the ZIP on
-http://localhost:8090/import. That page lists the steps. The program never asks
-for an export by itself.
+http://localhost:8090/import. That page lists the steps.
+
+The same page can also turn on automatic exports. They are off until you paste the
+cookie `wasxid-xp_website_oversea` of a session you opened yourself on XPENG's
+website, because its login has a captcha, which this program never answers. The
+program then checks that session once a day and, every week, asks for the last 14
+days, or 30 after a long pause, waits for the file and adds it. When XPENG ends
+the session, it stops and `binary_sensor.xpeng_export_login_required` turns on:
+sign in again and paste the new value. `sensor.xpeng_last_export` is the time of
+the last import. The session is kept in the `data` volume, in `export.json`, and only
+sent to www.xpeng.com. "Turn off" deletes it.
 
 The export has one row per second while the car is awake, and no position. It is
 written with the label `source="xpeng_export"`:

@@ -112,6 +112,14 @@ func Discovery(id string, t i18n.Texts) (string, []byte) {
 		"p": "sensor", "name": t.Entities["last_query"], "unique_id": "xpeng_" + id + "_last_query",
 		"device_class": "timestamp", "state_topic": base + "/last_query", "availability": alive,
 	}
+	cmps["export_login_required"] = map[string]any{
+		"p": "binary_sensor", "name": t.Entities["export_login_required"], "unique_id": "xpeng_" + id + "_export_login_required",
+		"device_class": "problem", "state_topic": base + "/export_login_required", "availability": alive,
+	}
+	cmps["last_export"] = map[string]any{
+		"p": "sensor", "name": t.Entities["last_export"], "unique_id": "xpeng_" + id + "_last_export",
+		"device_class": "timestamp", "state_topic": base + "/last_export", "availability": alive,
+	}
 	cmps["software"] = map[string]any{
 		"p": "update", "name": t.Entities["software"], "unique_id": "xpeng_" + id + "_software",
 		"device_class": "firmware", "state_topic": base + "/software", "availability": alive,
