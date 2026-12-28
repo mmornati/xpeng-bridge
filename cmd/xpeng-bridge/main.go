@@ -243,7 +243,7 @@ func serve() error {
 		return err
 	}
 	values := filepath.Join(c.DataDir, "values.json")
-	b := &bridge.Bridge{ID: c.ID, Save: func(s bridge.Snapshot) error { return writeJSON(values, s) }}
+	b := &bridge.Bridge{ID: c.ID, Texts: c.Texts, Save: func(s bridge.Snapshot) error { return writeJSON(values, s) }}
 	b.Restore(lastValues(values))
 	if c.VMURL != "" {
 		b.History = bridge.NewHistory(c.VMURL)
@@ -256,7 +256,7 @@ func serve() error {
 	valid.Store(api.LoggedIn())
 	loggedIn := make(chan struct{}, 1)
 	srv := &http.Server{Addr: c.Listen, ReadHeaderTimeout: 10 * time.Second, Handler: (&web.Server{
-		Client: api, Email: c.Email, Password: c.Password, PagePassword: c.PagePassword, Valid: valid.Load, Readings: b.Readings, Ask: b.Ask, AskFull: b.AskFull,
+		Client: api, Email: c.Email, Password: c.Password, PagePassword: c.PagePassword, Texts: c.Texts, Valid: valid.Load, Readings: b.Readings, Ask: b.Ask, AskFull: b.AskFull,
 		Done: func() {
 			slog.Info("logged in")
 			valid.Store(true)

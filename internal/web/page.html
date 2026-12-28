@@ -1,15 +1,16 @@
 <!doctype html>
-<html lang="fr">
+<html lang="{{.Lang}}">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Connexion XPENG</title>
+<title>{{.Page.login_title}}</title>
 <link rel="stylesheet" href="/style.css">
 <main>
-  <h1>Connexion XPENG</h1>
-  <p id="status" role="status">Chargement…</p>
-  <button id="start" type="button">Se connecter</button>
-  <p><a href="/donnees">Voir les données lues</a></p>
+  <h1>{{.Page.login_title}}</h1>
+  <p id="status" role="status">{{.Page.loading}}</p>
+  <button id="start" type="button">{{.Page.log_in}}</button>
+  <p><a href="/data">{{.Page.see_data}}</a></p>
   <div id="captcha"></div>
 </main>
+<script id="texts" type="application/json">{{.Page}}</script>
 <script src="/page.js"></script>
 </html>

@@ -15,6 +15,7 @@ import (
 	"time"
 
 	mqtt "github.com/eclipse/paho.mqtt.golang"
+	"github.com/mmornati/xpeng-bridge/internal/i18n"
 	broker "github.com/mochi-mqtt/server/v2"
 	"github.com/mochi-mqtt/server/v2/hooks/auth"
 	"github.com/mochi-mqtt/server/v2/listeners"
@@ -23,8 +24,21 @@ import (
 const drive = `{"msg_content":{"code":200,"interval":{"drive":{"latitude":48.85,"longitude":2.35,"coordValid":1,"speed":"44.33"}},"instant":{}},"msg_type":1,"service_type":19}`
 const full = `{"msg_content":{"code":200,"interval":{"drive":{"latitude":1,"longitude":1,"coordValid":0}},"instant":{"charge":{"battery_soc":71},"odometer":{"total_mileage":12345.6},"hvac":{"hvac_inner_temp_float":87.5}}},"msg_type":1,"service_type":19}`
 
+// The tests speak French: its states are the ones a dashboard already waits for.
+var french = language("fr")
+
+func language(code string) i18n.Texts {
+	t, err := i18n.Load(code)
+	if err != nil {
+		panic(err)
+	}
+	return t
+}
+
+func text(r readings, path string) string { return r[path].explain(french).Text }
+
 func TestFrames(t *testing.T) {
-	b := &Bridge{ID: "abc"}
+	b := &Bridge{ID: "abc", Texts: french}
 	b.OnFrame([]byte(drive))
 	b.OnFrame([]byte(full))
 	s := b.state
@@ -44,7 +58,7 @@ func TestFrames(t *testing.T) {
 }
 
 func TestReadings(t *testing.T) {
-	b := &Bridge{ID: "abc"}
+	b := &Bridge{ID: "abc", Texts: french}
 	if b.OnCloudState([]byte(`{}`)) == nil || b.OnCloudState([]byte(`null`)) == nil {
 		t.Fatal("an empty answer passed for a state")
 	}
@@ -66,7 +80,7 @@ func TestReadings(t *testing.T) {
 	if r, ok := got["window.front_left_window_position"]; ok {
 		t.Errorf("the cloud's window value was kept: %+v", r)
 	}
-	if got["charge.battery_soc"].Source != "flux" || got["door.driver_door_lock_st"].Source != "cloud" {
+	if got["charge.battery_soc"].Source != "car" || got["door.driver_door_lock_st"].Source != "cloud" {
 		t.Error("wrong source")
 	}
 	if all[len(all)-1].Name != "" {
@@ -75,7 +89,7 @@ func TestReadings(t *testing.T) {
 }
 
 func TestCloudDoesNotDegradeTheStream(t *testing.T) {
-	b := &Bridge{ID: "abc"}
+	b := &Bridge{ID: "abc", Texts: french}
 	b.OnFrame([]byte(`{"msg_content":{"code":200,"instant":{"window":{"front_left_window_position":100},"hvac":{"hvac_on":0},
 		"door":{"driver_door_lock_st":1},"chargeStatistics":{"usageElectricity":5.550000190734863}}},"msg_type":1,"service_type":19}`))
 	if err := b.OnCloudState([]byte(`{"window":{"front_left_window_position":3},"hvac":{"hvac_on":-1},"door":{"driver_door_lock_st":0}}`)); err != nil {
@@ -83,7 +97,7 @@ func TestCloudDoesNotDegradeTheStream(t *testing.T) {
 	}
 	for path, want := range map[string]string{"window.front_left_window_position": "fermée", "hvac.hvac_on": "arrêt",
 		"door.driver_door_lock_st": "déverrouillée", "chargeStatistics.usageElectricity": "5.55 kWh"} {
-		if got := b.readings[path].Text; got != want {
+		if got := text(b.readings, path); got != want {
 			t.Errorf("%s = %q, want %q", path, got, want)
 		}
 	}
@@ -100,17 +114,17 @@ func TestDerivedChargeState(t *testing.T) {
 	} {
 		b := &Bridge{}
 		b.OnFrame([]byte(`{"msg_content":{"code":200,"instant":{"charge":` + c.charge + `},"interval":{"charge":{"power":` + c.power + `}}},"msg_type":1,"service_type":19}`))
-		if got := b.readings[calcPlugged].Text; got != c.plugged {
+		if got := text(b.readings, calcPlugged); got != c.plugged {
 			t.Errorf("%s: plugged %q, want %q", c.charge, got, c.plugged)
 		}
-		if got := b.readings[calcCharge].Text; got != c.state {
+		if got := text(b.readings, calcCharge); got != c.state {
 			t.Errorf("%s: state %q, want %q", c.charge, got, c.state)
 		}
 	}
 	r := readings{}
 	old := time.Now().Add(-time.Hour)
-	r.set("flux", "charge.charge_gun_status", "0", old)
-	r.set("flux", "charge.repeat_type", "2", old)
+	r.set("car", "charge.charge_gun_status", "0", old)
+	r.set("car", "charge.repeat_type", "2", old)
 	if got := r.plugged(time.Now()); got != "?" {
 		t.Errorf("silent car with a charge plan: %q", got)
 	}
@@ -119,12 +133,12 @@ func TestDerivedChargeState(t *testing.T) {
 func TestCloudShowsACharge(t *testing.T) {
 	r := readings{}
 	start := time.Now()
-	r.add("flux", map[string]any{"instant": map[string]any{"charge": map[string]any{"charging_state": 15.0, "charge_gun_status": 0.0, "battery_soc": 78.0},
+	r.add("car", map[string]any{"instant": map[string]any{"charge": map[string]any{"charging_state": 15.0, "charge_gun_status": 0.0, "battery_soc": 78.0},
 		"odometer": map[string]any{"total_mileage": 100.0}}}, start)
 	cloud := func(minutes int, soc, km float64) string {
 		r.add("cloud", map[string]any{"instant": map[string]any{"charge": map[string]any{"battery_soc": soc}, "odometer": map[string]any{"total_mileage": km}}},
 			start.Add(time.Duration(minutes)*time.Minute))
-		return r[calcCharge].Text + ", " + r[calcPlugged].Text
+		return text(r, calcCharge) + ", " + text(r, calcPlugged)
 	}
 	for _, c := range []struct {
 		minutes int
@@ -159,7 +173,7 @@ func TestCarClock(t *testing.T) {
 	}
 	r := readings{}
 	now := time.Now()
-	r.add("flux", map[string]any{"instant": map[string]any{"charge": map[string]any{"charge_capacity": 8.0}}}, now)
+	r.add("car", map[string]any{"instant": map[string]any{"charge": map[string]any{"charge_capacity": 8.0}}}, now)
 	if got := r.lines(now); len(got) != 1 || !strings.HasPrefix(got[0], "xpeng_log,param=CHARGE_ENERGY value=8 ") {
 		t.Errorf("charge energy: %q", got)
 	}
@@ -172,19 +186,19 @@ func TestCarSaysTheCableIsOut(t *testing.T) {
 	add := func(source string, minutes int, charge map[string]any) {
 		r.add(source, map[string]any{"instant": map[string]any{"charge": charge}}, start.Add(time.Duration(minutes)*time.Minute))
 	}
-	add("flux", 0, map[string]any{"charging_state": 2.0, "charge_gun_status": 4.0, "battery_soc": 88.0})
+	add("car", 0, map[string]any{"charging_state": 2.0, "charge_gun_status": 4.0, "battery_soc": 88.0})
 	add("cloud", 5, map[string]any{"battery_soc": 89.0})
-	if got := r[calcCharge].Text; got != "en charge" {
+	if got := text(r, calcCharge); got != "en charge" {
 		t.Fatalf("before: %q", got)
 	}
-	add("flux", 7, map[string]any{"charging_state": 15.0, "charge_gun_status": 0.0})
-	if got := r[calcCharge].Text + ", " + r[calcPlugged].Text; got != "débranchée, non" {
+	add("car", 7, map[string]any{"charging_state": 15.0, "charge_gun_status": 0.0})
+	if got := text(r, calcCharge) + ", " + text(r, calcPlugged); got != "débranchée, non" {
 		t.Fatalf("unplugged: %q", got)
 	}
-	add("flux", 10, map[string]any{"charging_state": 2.0, "charge_gun_status": 4.0})
+	add("car", 10, map[string]any{"charging_state": 2.0, "charge_gun_status": 4.0})
 	add("cloud", 120, map[string]any{"battery_soc": 100.0})
-	add("flux", 122, map[string]any{"charging_state": 0.0, "charge_gun_status": 4.0})
-	if got := r[calcCharge].Text + ", " + r[calcPlugged].Text; got != "branchée, oui" {
+	add("car", 122, map[string]any{"charging_state": 0.0, "charge_gun_status": 4.0})
+	if got := text(r, calcCharge) + ", " + text(r, calcPlugged); got != "branchée, oui" {
 		t.Fatalf("full: %q", got)
 	}
 }
@@ -195,15 +209,15 @@ func TestSlowingDownIsNotACharge(t *testing.T) {
 	add := func(source string, after time.Duration, soc float64) string {
 		charge := map[string]any{"battery_soc": soc}
 		instant := map[string]any{"charge": charge, "odometer": map[string]any{"total_mileage": 100.0}}
-		if source == "flux" {
+		if source == "car" {
 			charge["charging_state"], charge["charge_gun_status"] = 15.0, 0.0
 			instant["drive"] = map[string]any{"shift_state": 1.0}
 		}
 		r.add(source, map[string]any{"instant": instant}, start.Add(after))
-		return r[calcCharge].Text + ", " + r[calcPlugged].Text
+		return text(r, calcCharge) + ", " + text(r, calcPlugged)
 	}
 	add("cloud", 0, 50)
-	add("flux", time.Minute, 50)
+	add("car", time.Minute, 50)
 	if got := add("cloud", 90*time.Second, 51); got != "débranchée, non" {
 		t.Errorf("on the road: %q", got)
 	}
@@ -223,7 +237,7 @@ func TestPlaceholdersKeepTheLastReading(t *testing.T) {
 			`}},"interval":{"drive":{"latitude":` + lat + `,"coordValid":` + valid + `}}},"msg_type":1,"service_type":19}`))
 	}
 	send("0", "87.5", "0", "0")
-	if got := b.readings["tpms.tpms_pressure_fl"].Text; got != "pas de mesure" {
+	if got := text(b.readings, "tpms.tpms_pressure_fl"); got != "pas de mesure" {
 		t.Errorf("first placeholder: %q", got)
 	}
 	send("217", "6", "1.5", "1")
@@ -242,7 +256,7 @@ func TestRestoreExplainsOldValuesAgain(t *testing.T) {
 		"charge.charging_state":    {Raw: "15", Text: "valeur inconnue", Source: "flux", At: at, Changed: at},
 		"charge.charge_gun_status": {Raw: "0", Source: "flux", At: at, Changed: at},
 	}})
-	if got := b.readings[calcCharge].Text; got != "débranchée" || !b.readings["charge.charging_state"].At.Equal(at) {
+	if got := text(b.readings, calcCharge); got != "débranchée" || !b.readings["charge.charging_state"].At.Equal(at) || b.readings["charge.charging_state"].Source != "car" {
 		t.Fatalf("restored: %q %+v", got, b.readings)
 	}
 }
@@ -255,8 +269,8 @@ func TestFormats(t *testing.T) {
 		"charge.reserve_charge_end_time":   {"31:63", "à la limite de charge"},
 		"chargeStatistics.chargeTime":      {"8071000", "2 h 15"},
 	} {
-		if r.set("flux", path, c[0], time.Now()); r[path].Text != c[1] {
-			t.Errorf("%s: %q, want %q", path, r[path].Text, c[1])
+		if r.set("car", path, c[0], time.Now()); text(r, path) != c[1] {
+			t.Errorf("%s: %q, want %q", path, text(r, path), c[1])
 		}
 	}
 }
@@ -399,7 +413,7 @@ func TestEndToEnd(t *testing.T) {
 }
 
 func TestActivity(t *testing.T) {
-	b := &Bridge{ID: "abc"}
+	b := &Bridge{ID: "abc", Texts: french}
 	_ = b.OnCloudState([]byte(`{"odometer":{"total_mileage":100},"charge":{"battery_soc":50}}`))
 	if b.Active() {
 		t.Fatal("a first reading is not a trip")
@@ -411,7 +425,7 @@ func TestActivity(t *testing.T) {
 }
 
 func TestDiscovery(t *testing.T) {
-	_, b := Discovery("abc")
+	_, b := Discovery("abc", french)
 	var d struct {
 		Cmps map[string]struct {
 			ID           string           `json:"unique_id"`

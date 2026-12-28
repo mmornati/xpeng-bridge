@@ -2,13 +2,16 @@ package bridge
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 	"time"
+
+	"github.com/mmornati/xpeng-bridge/internal/i18n"
 )
 
 func TestValuesForHomeAssistant(t *testing.T) {
-	b := &Bridge{}
-	b.apply("flux", map[string]any{
+	b := &Bridge{Texts: french}
+	b.apply("car", map[string]any{
 		"instant": map[string]any{
 			"door":   map[string]any{"driver_door_lock_st": 1.0, "driver_door_ajar_st": 1.0, "trunk_ajar_st_new": 1.0},
 			"window": map[string]any{"front_left_window_position": 100.0, "rear_left_window_position": 40.0},
@@ -37,7 +40,7 @@ func TestValuesForHomeAssistant(t *testing.T) {
 }
 
 func TestEveryEntityIsAnnounced(t *testing.T) {
-	_, p := Discovery("car")
+	_, p := Discovery("car", french)
 	var d struct {
 		Cmps map[string]map[string]any `json:"cmps"`
 	}
@@ -58,7 +61,7 @@ func TestAnOpenDoorIsForgottenOnceLocked(t *testing.T) {
 	start := time.Now()
 	b := &Bridge{state: State{}, readings: readings{}}
 	car := func(at time.Time, lock, door float64) {
-		b.readings.add("flux", map[string]any{"instant": map[string]any{"door": map[string]any{
+		b.readings.add("car", map[string]any{"instant": map[string]any{"door": map[string]any{
 			"driver_door_lock_st": lock, "driver_door_ajar_st": 0.0, "passenger_door_ajar_st": door}}}, at)
 	}
 	car(start, 0, 1)
@@ -74,4 +77,48 @@ func TestAnOpenDoorIsForgottenOnceLocked(t *testing.T) {
 	check("locked", nil)
 	car(start.Add(9*time.Minute), 1, 0)
 	check("asked again", "OFF")
+}
+
+func TestEveryLanguageNamesEverything(t *testing.T) {
+	for _, code := range i18n.Languages() {
+		texts := language(code)
+		for path, m := range catalogue {
+			if texts.Fields[path] == "" {
+				t.Errorf("%s: no name for %s", code, path)
+			}
+			for _, key := range m.Values {
+				if texts.Values[key] == "" && key != strings.ToUpper(key) {
+					t.Errorf("%s: no text for %s", code, key)
+				}
+			}
+		}
+		for _, key := range []string{"charging", "scheduled", "unknown", "unknown_value", "no_reading", "until_limit"} {
+			if texts.Values[key] == "" {
+				t.Errorf("%s: no text for %s", code, key)
+			}
+		}
+		for _, texts := range []map[string]string{texts.Fields, texts.Notes} {
+			for path := range texts {
+				if _, ok := catalogue[path]; !ok {
+					t.Errorf("%s: %s is not a field", code, path)
+				}
+			}
+		}
+		_, p := Discovery("car", texts)
+		var d struct {
+			Cmps map[string]struct {
+				Platform string `json:"p"`
+				Name     string `json:"name"`
+				EntityID string `json:"default_entity_id"`
+			} `json:"cmps"`
+		}
+		if err := json.Unmarshal(p, &d); err != nil {
+			t.Fatal(err)
+		}
+		for key, c := range d.Cmps {
+			if c.Name == "" || c.EntityID != c.Platform+".xpeng_"+key {
+				t.Errorf("%s: %s is announced as %+v", code, key, c)
+			}
+		}
+	}
 }

@@ -10,10 +10,12 @@ import (
 	"html/template"
 	"log/slog"
 	"net/http"
+	"strings"
 	"sync"
 	"time"
 
 	"github.com/mmornati/xpeng-bridge/internal/bridge"
+	"github.com/mmornati/xpeng-bridge/internal/i18n"
 	"github.com/mmornati/xpeng-bridge/internal/xpeng"
 )
 
@@ -31,15 +33,17 @@ const policy = "default-src 'none'; base-uri 'none'; form-action 'none'; frame-a
 // The data page runs no script at all: it shows where the car is.
 const dataPolicy = "default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; style-src 'self'"
 
-var dataPage = template.Must(template.New("data.html").Funcs(template.FuncMap{
-	"clock": func(t time.Time) string { return t.Local().Format("02/01 15:04:05") },
-}).ParseFS(files, "data.html"))
+var pages = template.Must(template.New("").Option("missingkey=error").Funcs(template.FuncMap{
+	"clock": func(t time.Time) string { return t.Local().Format("2006-01-02 15:04:05") },
+}).ParseFS(files, "page.html", "data.html"))
 
 // Server is the login page and its small API.
 type Server struct {
 	Client          *xpeng.Client
 	Email, Password string
 	PagePassword    string
+	// Texts is the language of the pages.
+	Texts i18n.Texts
 	// Valid reports whether XPENG still accepts the session.
 	Valid func() bool
 	// Readings lists what has been read from the car.
@@ -62,16 +66,24 @@ func same(a, b string) bool {
 // Handler returns the protected routes.
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
-	for path, name := range map[string]string{"GET /{$}": "page.html", "GET /page.js": "page.js", "GET /style.css": "style.css"} {
+	for path, name := range map[string]string{"GET /page.js": "page.js", "GET /style.css": "style.css"} {
 		mux.HandleFunc(path, func(w http.ResponseWriter, r *http.Request) { http.ServeFileFS(w, r, files, name) })
 	}
-	mux.HandleFunc("GET /donnees", func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Security-Policy", dataPolicy)
+	show := func(w http.ResponseWriter, page string, data any) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		if err := dataPage.Execute(w, s.Readings()); err != nil {
-			slog.Warn("data page", "error", err)
+		if err := pages.ExecuteTemplate(w, page, data); err != nil {
+			slog.Warn("page not shown", "page", page, "error", err)
 		}
+	}
+	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) { show(w, "page.html", s.Texts) })
+	mux.HandleFunc("GET /data", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Security-Policy", dataPolicy)
+		show(w, "data.html", struct {
+			Texts    i18n.Texts
+			Readings []bridge.Reading
+		}{s.Texts, s.Readings()})
 	})
+	mux.Handle("GET /donnees", http.RedirectHandler("/data", http.StatusMovedPermanently)) // its first address
 	mux.HandleFunc("GET /api/fields", func(w http.ResponseWriter, r *http.Request) { reply(w, 200, s.Readings()) })
 	for path, ask := range map[string]func(time.Time) error{"POST /api/ask": s.Ask, "POST /api/ask-full": s.AskFull} {
 		mux.HandleFunc(path, func(w http.ResponseWriter, r *http.Request) {
@@ -94,13 +106,13 @@ func (s *Server) Handler() http.Handler {
 	}))
 	mux.HandleFunc("POST /api/slider", s.step(func(in map[string]string) (any, error) {
 		if in["validate"] == "" {
-			return nil, errors.New("captcha vide")
+			return nil, errors.New("empty captcha answer")
 		}
 		return map[string]string{}, s.Client.SubmitSlider(in["validate"])
 	}))
 	mux.HandleFunc("POST /api/finish", s.step(func(in map[string]string) (any, error) {
 		if in["guardian"] == "" {
-			return nil, errors.New("jeton vide")
+			return nil, errors.New("empty token")
 		}
 		return s.finished(s.Client.Login(s.Email, s.Password, in["guardian"]))
 	}))
@@ -111,7 +123,7 @@ func (s *Server) Handler() http.Handler {
 		w.Header().Set("Cache-Control", "no-store")
 		if _, pw, _ := r.BasicAuth(); !same(pw, s.PagePassword) {
 			w.Header().Set("WWW-Authenticate", `Basic realm="xpeng-bridge"`)
-			http.Error(w, "mot de passe requis", http.StatusUnauthorized)
+			http.Error(w, s.Texts.Page["password_needed"], http.StatusUnauthorized)
 			return
 		}
 		csrf.Handler(mux).ServeHTTP(w, r)
@@ -131,15 +143,15 @@ func (s *Server) step(f func(map[string]string) (any, error)) http.HandlerFunc {
 		defer s.mu.Unlock()
 		in := map[string]string{}
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&in); err != nil {
-			reply(w, 400, map[string]string{"error": "requête invalide"})
+			reply(w, 400, map[string]string{"error": "invalid request"})
 			return
 		}
 		out, err := f(in)
 		if err != nil {
 			slog.Warn("login step failed", "step", r.URL.Path, "error", err)
-			msg := "XPENG a refusé : " + err.Error()
+			msg := strings.ReplaceAll(s.Texts.Page["refused"], "{error}", err.Error())
 			if errors.Is(err, xpeng.ErrCaptcha) {
-				msg = "XPENG redemande un captcha : il n'a pas accepté celui-ci."
+				msg = s.Texts.Page["captcha_again"]
 			}
 			reply(w, 502, map[string]string{"error": msg})
 			return

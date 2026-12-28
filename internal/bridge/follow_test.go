@@ -23,7 +23,7 @@ func (c fakeCar) Publish(_ string, _ byte, _ bool, p any) mqtt.Token {
 func TestFollow(t *testing.T) {
 	start := time.Now()
 	flux := func(b *Bridge, at time.Time, gear, charging float64, speed string) {
-		b.readings.add("flux", map[string]any{
+		b.readings.add("car", map[string]any{
 			"instant":  map[string]any{"drive": map[string]any{"shift_state": gear}, "charge": map[string]any{"charging_state": charging}},
 			"interval": map[string]any{"drive": map[string]any{"speed": speed}}}, at)
 	}
@@ -87,7 +87,7 @@ func TestOneQueryWhenLockedAfterADrive(t *testing.T) {
 			for ; next < len(c.events) && c.events[next].after <= after; next++ {
 				e, instant, source := c.events[next], map[string]any{}, "cloud"
 				if e.gear >= 0 {
-					instant["drive"], source = map[string]any{"shift_state": e.gear}, "flux"
+					instant["drive"], source = map[string]any{"shift_state": e.gear}, "car"
 				}
 				instant["door"] = map[string]any{"driver_door_lock_st": e.lock}
 				b.readings.add(source, map[string]any{"instant": instant}, now)

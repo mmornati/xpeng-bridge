@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/mmornati/xpeng-bridge/internal/bridge"
+	"github.com/mmornati/xpeng-bridge/internal/i18n"
 	"github.com/mmornati/xpeng-bridge/internal/xpeng"
 )
 
@@ -20,6 +21,7 @@ type config struct {
 	Email, Password, PagePassword, VIN  string
 	MQTTURL, MQTTUser, MQTTPassword, ID string
 	CertDir, DataDir, Listen            string
+	Texts                               i18n.Texts
 	CarMQTT                             string // off, listen, query or follow
 	VMURL                               string
 	Cloud, Parked, Active               time.Duration
@@ -69,6 +71,8 @@ func loadConfig() (c config, err error) {
 		Cloud:  every("POLL_CLOUD", "5m", time.Minute),
 		Parked: every("POLL_PARKED", "1h", 10*time.Minute), Active: every("POLL_ACTIVE", "1m", 30*time.Second),
 	}
+	c.Texts, err = i18n.Load(env("LANGUAGE", "en"))
+	errs = append(errs, err)
 	if len(c.PagePassword) > 0 && len(c.PagePassword) < 12 {
 		errs = append(errs, errors.New("LOGIN_PASSWORD must have at least 12 characters"))
 	}

@@ -8,23 +8,25 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/mmornati/xpeng-bridge/internal/i18n"
 )
 
-// Meaning explains one field. Everything comes from xpengtoolkit's
-// measurements, not from XPENG documentation. "à confirmer" marks what
-// xpengtoolkit does not decode.
+// Meaning explains one field. Its name, and a note if it needs one, are in the
+// texts under the same path. Everything comes from xpengtoolkit's measurements,
+// not from XPENG documentation; "to be confirmed" marks what it does not decode.
 type Meaning struct {
-	Name, Unit, Note string
-	Values           map[string]string
-	above, below     float64             // when set, a value outside means "no reading"
-	format           func(string) string // for values that need more than a unit
+	Unit         string
+	Values       map[string]string               // raw value to its key in the texts
+	above, below float64                         // when set, a value outside means "no reading"
+	format       func(i18n.Texts, string) string // for values that need more than a unit
 }
 
 var (
-	yesNo  = map[string]string{"0": "non", "1": "oui"}
-	onOff  = map[string]string{"0": "arrêt", "1": "marche"}
-	ajar   = map[string]string{"0": "fermée", "1": "ouverte"}
-	levels = map[string]string{"0": "arrêt", "1": "niveau 1", "2": "niveau 2", "3": "niveau 3"}
+	yesNo  = map[string]string{"0": "no", "1": "yes"}
+	onOff  = map[string]string{"0": "off", "1": "on"}
+	ajar   = map[string]string{"0": "door_closed", "1": "door_open"}
+	levels = map[string]string{"0": "off", "1": "level_1", "2": "level_2", "3": "level_3"}
 )
 
 // Values we work out ourselves, because no single field gives them.
@@ -34,105 +36,104 @@ const (
 	calcRising  = "calc.soc_rising"
 )
 
-const windowNote = "100 = fermée ; lue seulement dans le flux, le cloud donne d'autres valeurs"
-
 // catalogue is keyed by path without the "instant." prefix, because a REST
 // snapshot has none.
 var catalogue = map[string]Meaning{
-	"charge.battery_soc":                             {Name: "Batterie", Unit: "%"},
-	"charge.max_range_charge":                        {Name: "Limite de charge", Unit: "%"},
-	"charge.charging_state":                          {Name: "Code d'état de charge", Values: map[string]string{"0": "débranchée", "1": "branchée", "2": "en charge", "3": "terminée", "4": "erreur", "8": "au repos", "15": "sans sens propre"}, Note: "voir « État de charge », calculé avec le câble et la programmation"},
-	"charge.time_to_complete_charge_min":             {Name: "Temps de charge restant", Unit: "min"},
-	"charge.slow_charge_port_status":                 {Name: "Prise de charge AC", Note: "2 vu en permanence trappe fermée ; le sens change selon la G6, ne pas s'y fier"},
-	"charge.fast_charge_port_status":                 {Name: "Prise de charge DC", Note: "vu à 0 puis 2 pendant une charge AC : ne pas s'y fier"},
-	"digital_vehicle.charge.charge_connector_status": {Name: "Connecteur de charge", Note: "0 vu voiture garée ; à confirmer branchée"},
-	"charge.electric_current_limit":                  {Name: "Limite de courant AC", format: amps},
-	"charge.fast_charge_add_mileage":                 {Name: "Autonomie ajoutée en charge rapide", Unit: "km"},
-	"charge.reserve_charge_start_time":               {Name: "Début de charge programmée", Note: "valable seulement si la programmation est active"},
-	"charge.reserve_charge_end_time":                 {Name: "Fin de charge programmée", format: clock},
-	"charge.battery_keep_warm_status":                {Name: "Préchauffage batterie", Values: onOff},
-	"interval.charge.power":                          {Name: "Puissance de charge", Unit: "kW"},
-	"interval.charge.voltage":                        {Name: "Tension de charge", Unit: "V"},
-	"interval.charge.electricity":                    {Name: "Courant de charge", Unit: "A"},
-	"chargeStatistics.completeTime":                  {Name: "Fin de la dernière charge", format: func(raw string) string { return date(carClock(raw)) }},
-	"charge.charge_capacity":                         {Name: "Énergie de la charge en cours", Unit: "kWh", Note: "à confirmer"},
-	"charge.charge_gun_status":                       {Name: "Câble de charge", Values: map[string]string{"0": "aucun", "4": "branché"}, Note: "seulement fiable voiture éveillée"},
-	"digital_vehicle.drive.p_shift_st":               {Name: "En P depuis", format: date},
-	"tpms.tpms_pressure_fr_std":                      {Name: "Pression recommandée avant", Unit: "kPa", Note: "à confirmer"},
-	"tpms.tpms_pressure_re_std":                      {Name: "Pression recommandée arrière", Unit: "kPa", Note: "à confirmer"},
-	"chargeStatistics.usageElectricity":              {Name: "Énergie de la dernière charge", Unit: "kWh"},
-	"chargeStatistics.addedRange":                    {Name: "Autonomie de la dernière charge", Unit: "km"},
-	"chargeStatistics.chargeTime":                    {Name: "Durée de la dernière charge", format: duration},
+	"charge.battery_soc":                             {Unit: "%"},
+	"charge.max_range_charge":                        {Unit: "%"},
+	"charge.charging_state":                          {Values: map[string]string{"0": "unplugged", "1": "plugged", "2": "charging", "3": "charge_done", "4": "charge_error", "8": "charge_idle", "15": "charge_no_code"}},
+	"charge.time_to_complete_charge_min":             {Unit: "min"},
+	"charge.slow_charge_port_status":                 {},
+	"charge.fast_charge_port_status":                 {},
+	"digital_vehicle.charge.charge_connector_status": {},
+	"charge.electric_current_limit":                  {format: amps},
+	"charge.fast_charge_add_mileage":                 {Unit: "km"},
+	"charge.reserve_charge_start_time":               {},
+	"charge.reserve_charge_end_time":                 {format: clock},
+	"charge.battery_keep_warm_status":                {Values: onOff},
+	"interval.charge.power":                          {Unit: "kW"},
+	"interval.charge.voltage":                        {Unit: "V"},
+	"interval.charge.electricity":                    {Unit: "A"},
+	"chargeStatistics.completeTime":                  {format: func(_ i18n.Texts, raw string) string { return date(carClock(raw)) }},
+	"charge.charge_capacity":                         {Unit: "kWh"},
+	"charge.charge_gun_status":                       {Values: map[string]string{"0": "cable_none", "4": "cable_in"}},
+	"digital_vehicle.drive.p_shift_st":               {format: func(_ i18n.Texts, raw string) string { return date(raw) }},
+	"tpms.tpms_pressure_fr_std":                      {Unit: "kPa"},
+	"tpms.tpms_pressure_re_std":                      {Unit: "kPa"},
+	"chargeStatistics.usageElectricity":              {Unit: "kWh"},
+	"chargeStatistics.addedRange":                    {Unit: "km"},
+	"chargeStatistics.chargeTime":                    {format: duration},
 
-	"odometer.avalible_driving_distance": {Name: "Autonomie", Unit: "km"},
-	"odometer.total_mileage":             {Name: "Kilométrage", Unit: "km"},
-	"odometer.range_type":                {Name: "Norme d'autonomie", Values: map[string]string{"1": "NEDC", "2": "WLTP", "3": "CLTC", "4": "dynamique"}},
+	"odometer.avalible_driving_distance": {Unit: "km"},
+	"odometer.total_mileage":             {Unit: "km"},
+	"odometer.range_type":                {Values: map[string]string{"1": "NEDC", "2": "WLTP", "3": "CLTC", "4": "range_dynamic"}},
 
-	"interval.drive.speed":      {Name: "Vitesse", Unit: "km/h"},
-	"interval.drive.latitude":   {Name: "Latitude", Unit: "°"},
-	"interval.drive.longitude":  {Name: "Longitude", Unit: "°"},
-	"interval.drive.angle":      {Name: "Cap", Unit: "°"},
-	"interval.drive.coordValid": {Name: "Position actuelle", Values: yesNo, Note: "si non, la dernière position valide est gardée"},
-	"drive.shift_state":         {Name: "Rapport", Values: map[string]string{"0": "N", "1": "D", "2": "R", "3": "P", "4": "P"}, Note: "3 est aussi vu en roulant très lentement"},
-	"ext.vehicleMode":           {Name: "Mode de la voiture", Values: map[string]string{"0": "garée", "1": "en veille", "2": "en conduite"}, Note: "envoyé seulement avec un état complet ; en route, se fier au rapport"},
-	"power.car_power_state":     {Name: "Alimentation", Note: "sens des valeurs inconnu"},
+	"interval.drive.speed":      {Unit: "km/h"},
+	"interval.drive.latitude":   {Unit: "°"},
+	"interval.drive.longitude":  {Unit: "°"},
+	"interval.drive.angle":      {Unit: "°"},
+	"interval.drive.coordValid": {Values: yesNo},
+	"drive.shift_state":         {Values: map[string]string{"0": "N", "1": "D", "2": "R", "3": "P", "4": "P"}},
+	"ext.vehicleMode":           {Values: map[string]string{"0": "car_parked", "1": "car_standby", "2": "car_driving"}},
+	"power.car_power_state":     {},
 
-	"door.driver_door_lock_st":           {Name: "Verrouillage", Values: map[string]string{"0": "déverrouillée", "1": "verrouillée"}},
-	"door.driver_door_ajar_st":           {Name: "Porte conducteur", Values: ajar},
-	"door.passenger_door_ajar_st":        {Name: "Porte passager", Values: ajar},
-	"door.rear_left_door_ajar_st":        {Name: "Porte arrière gauche", Values: ajar},
-	"door.rear_right_door_ajar_st":       {Name: "Porte arrière droite", Values: ajar},
-	"door.bonnet_ajar_st":                {Name: "Capot", Values: map[string]string{"0": "fermé", "1": "ouvert"}},
-	"door.trunk_ajar_st_new":             {Name: "Coffre", Values: map[string]string{"0": "fermé", "1": "fermé", "3": "ouvert", "4": "ouvert", "5": "ouvert", "7": "ouvert", "8": "ouvert"}},
-	"trunkPower.powerSwitch":             {Name: "Prise du coffre", Values: onOff},
-	"trunkPower.timeToPowerOffInMin":     {Name: "Arrêt de la prise dans", Unit: "min"},
-	"tpms.tpms_pressure_fl":              {Name: "Pneu avant gauche", Unit: "kPa", above: 0, below: 450},
-	"tpms.tpms_pressure_fr":              {Name: "Pneu avant droit", Unit: "kPa", above: 0, below: 450},
-	"tpms.tpms_pressure_rl":              {Name: "Pneu arrière gauche", Unit: "kPa", above: 0, below: 450},
-	"tpms.tpms_pressure_rr":              {Name: "Pneu arrière droit", Unit: "kPa", above: 0, below: 450},
-	"hvac.hvac_on":                       {Name: "Climatisation", Values: onOff},
-	"hvac.hvac_auto":                     {Name: "Climatisation automatique", Values: yesNo},
-	"hvac.hvac_inner_temp_float":         {Name: "Température intérieure", Unit: "°C", above: -60, below: 87.5},
-	"hvac.hvac_temp_float":               {Name: "Température demandée", Unit: "°C"},
-	"hvac.hvac_wind_speed":               {Name: "Vitesse de ventilation"},
-	"hvac.hvac_defrost":                  {Name: "Dégivrage", Values: onOff},
-	"hvac.hvac_mirror_heat_mode":         {Name: "Rétroviseurs chauffants", Values: onOff},
-	"seat.driver_seat_heat":              {Name: "Siège conducteur chauffant", Values: levels},
-	"seat.passenger_seat_heat":           {Name: "Siège passager chauffant", Values: levels},
-	"seat.left_rear_seat_heat":           {Name: "Siège arrière gauche chauffant", Values: levels},
-	"seat.right_rear_seat_heat":          {Name: "Siège arrière droit chauffant", Values: levels},
-	"seat.driver_seat_ventilation":       {Name: "Siège conducteur ventilé", Values: levels},
-	"seat.passenger_seat_ventilation":    {Name: "Siège passager ventilé", Values: levels},
-	"seat.left_rear_seat_ventilation":    {Name: "Siège arrière gauche ventilé", Values: levels},
-	"seat.right_rear_seat_ventilation":   {Name: "Siège arrière droit ventilé", Values: levels},
-	"power.power_mode":                   {Name: "Voiture allumée", Values: yesNo},
-	"power.car_igon_state":               {Name: "Contact", Values: map[string]string{"0": "coupé", "2": "mis"}, Note: "0 vu sur une voiture garée ; à confirmer"},
-	"tail.tail_status":                   {Name: "Hayon", Values: map[string]string{"0": "fermé", "1": "ouvert"}},
-	"charge.repeat_type":                 {Name: "Programmation de charge", Values: map[string]string{"0": "désactivée", "2": "active"}, Note: "toute autre valeur que 0 = active"},
-	"charge.charge_connector_status":     {Name: "Connecteur de charge (voiture)", Note: "1 à 6 = branché ; 0 et 7 ne prouvent rien"},
-	calcPlugged:                          {Name: "Câble branché", Values: map[string]string{"0": "non", "1": "oui", "?": "impossible à savoir"}, Note: "calculé"},
-	calcRising:                           {Name: "Batterie en hausse à l'arrêt", Values: yesNo, Note: "calculé avec le cloud"},
-	calcCharge:                           {Name: "État de charge", Note: "calculé"},
-	"hvac.hvac_silent_mode":              {Name: "Climatisation silencieuse", Values: onOff},
-	"hvac.hvac_clean_mode":               {Name: "Nettoyage de la climatisation", Values: onOff},
-	"steerWheel.steering_wheel_heat":     {Name: "Volant chauffant", Values: levels},
-	"ext.soldier_camera_status":          {Name: "Mode sentinelle", Values: onOff},
-	"ext.sentinel_mode_sensitivity":      {Name: "Sensibilité sentinelle", Note: "0 à 3"},
-	"ext.sentinel_mode_video_enable":     {Name: "Vidéo sentinelle", Note: "à confirmer"},
-	"hvac.hvac_quick_warm_mode":          {Name: "Chauffage rapide", Values: onOff},
-	"hvac.hvac_quick_cool_mode":          {Name: "Refroidissement rapide", Values: onOff},
-	"door.temp_lock_st":                  {Name: "Verrouillage temporaire", Values: yesNo},
-	"window.front_left_window_position":  {Name: "Vitre avant gauche", format: window, Note: windowNote},
-	"window.front_right_window_position": {Name: "Vitre avant droite", format: window, Note: windowNote},
-	"window.rear_left_window_position":   {Name: "Vitre arrière gauche", format: window, Note: windowNote},
-	"window.rear_right_window_position":  {Name: "Vitre arrière droite", format: window, Note: windowNote},
+	"door.driver_door_lock_st":           {Values: map[string]string{"0": "unlocked", "1": "locked"}},
+	"door.driver_door_ajar_st":           {Values: ajar},
+	"door.passenger_door_ajar_st":        {Values: ajar},
+	"door.rear_left_door_ajar_st":        {Values: ajar},
+	"door.rear_right_door_ajar_st":       {Values: ajar},
+	"door.bonnet_ajar_st":                {Values: map[string]string{"0": "lid_closed", "1": "lid_open"}},
+	"door.trunk_ajar_st_new":             {Values: map[string]string{"0": "lid_closed", "1": "lid_closed", "3": "lid_open", "4": "lid_open", "5": "lid_open", "7": "lid_open", "8": "lid_open"}},
+	"trunkPower.powerSwitch":             {Values: onOff},
+	"trunkPower.timeToPowerOffInMin":     {Unit: "min"},
+	"tpms.tpms_pressure_fl":              {Unit: "kPa", above: 0, below: 450},
+	"tpms.tpms_pressure_fr":              {Unit: "kPa", above: 0, below: 450},
+	"tpms.tpms_pressure_rl":              {Unit: "kPa", above: 0, below: 450},
+	"tpms.tpms_pressure_rr":              {Unit: "kPa", above: 0, below: 450},
+	"hvac.hvac_on":                       {Values: onOff},
+	"hvac.hvac_auto":                     {Values: yesNo},
+	"hvac.hvac_inner_temp_float":         {Unit: "°C", above: -60, below: 87.5},
+	"hvac.hvac_temp_float":               {Unit: "°C"},
+	"hvac.hvac_wind_speed":               {},
+	"hvac.hvac_defrost":                  {Values: onOff},
+	"hvac.hvac_mirror_heat_mode":         {Values: onOff},
+	"seat.driver_seat_heat":              {Values: levels},
+	"seat.passenger_seat_heat":           {Values: levels},
+	"seat.left_rear_seat_heat":           {Values: levels},
+	"seat.right_rear_seat_heat":          {Values: levels},
+	"seat.driver_seat_ventilation":       {Values: levels},
+	"seat.passenger_seat_ventilation":    {Values: levels},
+	"seat.left_rear_seat_ventilation":    {Values: levels},
+	"seat.right_rear_seat_ventilation":   {Values: levels},
+	"power.power_mode":                   {Values: yesNo},
+	"power.car_igon_state":               {Values: map[string]string{"0": "ignition_off", "2": "ignition_on"}},
+	"tail.tail_status":                   {Values: map[string]string{"0": "lid_closed", "1": "lid_open"}},
+	"charge.repeat_type":                 {Values: map[string]string{"0": "schedule_off", "2": "schedule_on"}},
+	"charge.charge_connector_status":     {},
+	calcPlugged:                          {Values: map[string]string{"0": "no", "1": "yes", "?": "unknown"}},
+	calcRising:                           {Values: yesNo},
+	calcCharge:                           {format: func(t i18n.Texts, raw string) string { return t.Value(raw) }},
+	"hvac.hvac_silent_mode":              {Values: onOff},
+	"hvac.hvac_clean_mode":               {Values: onOff},
+	"steerWheel.steering_wheel_heat":     {Values: levels},
+	"ext.soldier_camera_status":          {Values: onOff},
+	"ext.sentinel_mode_sensitivity":      {},
+	"ext.sentinel_mode_video_enable":     {},
+	"hvac.hvac_quick_warm_mode":          {Values: onOff},
+	"hvac.hvac_quick_cool_mode":          {Values: onOff},
+	"door.temp_lock_st":                  {Values: yesNo},
+	"window.front_left_window_position":  {format: window},
+	"window.front_right_window_position": {format: window},
+	"window.rear_left_window_position":   {format: window},
+	"window.rear_right_window_position":  {format: window},
 }
 
 // Reading is the last value received for one field.
 type Reading struct {
-	Path    string    `json:"path"`
+	Path string `json:"path"`
+	Raw  string `json:"raw"`
+	// Name, Text and Note are only filled for display, see explain.
 	Name    string    `json:"name,omitempty"` // empty: meaning unknown
-	Raw     string    `json:"raw"`
 	Text    string    `json:"text,omitempty"`
 	Note    string    `json:"note,omitempty"`
 	Source  string    `json:"source"`
@@ -147,7 +148,7 @@ func date(raw string) string {
 	if err != nil || ms <= 0 {
 		return raw
 	}
-	return time.UnixMilli(ms).Local().Format("02/01/2006 15:04")
+	return time.UnixMilli(ms).Local().Format("2006-01-02 15:04")
 }
 
 // carClock corrects chargeStatistics.completeTime: the car sends its own wall
@@ -162,7 +163,7 @@ func carClock(raw string) string {
 	return strconv.FormatInt(time.Date(w.Year(), w.Month(), w.Day(), w.Hour(), w.Minute(), w.Second(), w.Nanosecond(), time.Local).UnixMilli(), 10)
 }
 
-func duration(raw string) string {
+func duration(_ i18n.Texts, raw string) string {
 	ms, err := strconv.ParseFloat(raw, 64)
 	if err != nil {
 		return raw
@@ -172,31 +173,31 @@ func duration(raw string) string {
 }
 
 // amps decodes the position of the app's slider, 1 to 27 for 6 to 32 A.
-func amps(raw string) string {
+func amps(t i18n.Texts, raw string) string {
 	n, err := strconv.Atoi(raw)
 	if err != nil || n < 1 || n > 27 {
-		return "pas de mesure"
+		return t.Value("no_reading")
 	}
 	return strconv.Itoa(n+5) + " A"
 }
 
 // clock hides 31:63, which the car sends for "until the charge limit".
-func clock(raw string) string {
+func clock(t i18n.Texts, raw string) string {
 	if raw == "31:63" {
-		return "à la limite de charge"
+		return t.Value("until_limit")
 	}
 	return raw
 }
 
-func window(raw string) string {
+func window(t i18n.Texts, raw string) string {
 	f, err := strconv.ParseFloat(raw, 64)
 	switch {
 	case err != nil || f < 0 || f > 100:
-		return "pas de mesure"
+		return t.Value("no_reading")
 	case f == 100:
-		return "fermée"
+		return t.Value("door_closed")
 	}
-	return "ouverte (" + raw + ")"
+	return t.Value("door_open") + " (" + raw + ")"
 }
 
 // implausible reports the values the car sends while a sensor has not answered
@@ -230,7 +231,7 @@ const (
 func (r readings) onTheRoad(now time.Time) bool {
 	said := func(path, values string) bool {
 		v, ok := r[path]
-		return ok && v.Source == "flux" && now.Sub(v.At) < awakeFor && len(v.Raw) == 1 && strings.Contains(values, v.Raw)
+		return ok && v.Source == "car" && now.Sub(v.At) < awakeFor && len(v.Raw) == 1 && strings.Contains(values, v.Raw)
 	}
 	return said("charge.charge_gun_status", "0") || said("drive.shift_state", "012")
 }
@@ -288,23 +289,23 @@ func (r readings) derive(now time.Time) {
 	state := catalogue[code.Path].Values[code.Raw]
 	switch {
 	case r.charging(now):
-		state = "en charge"
+		state = "charging"
 	case code.Raw == "2" || now.Sub(code.At) >= risingFor:
-		state = map[string]string{"1": "branchée", "0": "débranchée", "?": "impossible à savoir"}[plugged]
+		state = map[string]string{"1": "plugged", "0": "unplugged", "?": "unknown"}[plugged]
 	case code.Raw == "0" && plugged == "1": // seen at 100 %, cable still in
-		state = "branchée"
+		state = "plugged"
 	case code.Raw != "15":
 	case r.planned():
-		state = "programmée"
+		state = "scheduled"
 	case plugged == "1":
-		state = "branchée"
+		state = "plugged"
 	case plugged == "0":
-		state = "débranchée"
+		state = "unplugged"
 	default:
-		state = "impossible à savoir"
+		state = "unknown"
 	}
-	r.set("calcul", calcPlugged, plugged, now)
-	r.set("calcul", calcCharge, state, now)
+	r.set("computed", calcPlugged, plugged, now)
+	r.set("computed", calcCharge, state, now)
 }
 
 // keep reports whether to ignore a value from the cloud, which knows less than
@@ -315,7 +316,7 @@ func (r readings) keep(source, path, raw string) bool {
 	}
 	old, ok := r[path]
 	return strings.HasPrefix(path, "window.") ||
-		ok && old.Source == "flux" && noReading(path, raw) && !noReading(path, old.Raw)
+		ok && old.Source == "car" && noReading(path, raw) && !noReading(path, old.Raw)
 }
 
 func (r readings) add(source string, root any, now time.Time) {
@@ -337,47 +338,55 @@ func (r readings) add(source string, root any, now time.Time) {
 		newKm, _ := r.float("odometer.total_mileage")
 		switch {
 		case newSOC > soc && newKm == km && !r.onTheRoad(now):
-			r.set("calcul", calcRising, "1", now)
+			r.set("computed", calcRising, "1", now)
 		case r[calcRising].Raw == "1" && (newSOC < soc || newKm != km || !r.rising(now)):
-			r.set("calcul", calcRising, "0", now)
+			r.set("computed", calcRising, "0", now)
 		}
 	}
 	// The car itself says that the cable is out or the charge over: so is the rise.
-	if source == "flux" && r.rising(now) {
+	if source == "car" && r.rising(now) {
 		gun, hasGun := number(root, "instant.charge.charge_gun_status")
 		code, hasCode := number(root, "instant.charge.charging_state")
 		if hasGun && gun == 0 || hasCode && code != 2 {
-			r.set("calcul", calcRising, "0", now)
+			r.set("computed", calcRising, "0", now)
 		}
 	}
 	r.derive(now)
 }
 
 func (r readings) set(source, path, raw string, now time.Time) {
-	m := catalogue[path]
-	v := Reading{Path: path, Name: m.Name, Raw: raw, Note: m.Note, Source: source, At: now, Changed: now}
+	v := Reading{Path: path, Raw: raw, Source: source, At: now, Changed: now}
 	if old, ok := r[path]; ok && old.Raw == raw {
 		v.Changed = old.Changed
 	}
+	r[path] = v
+}
+
+// explain fills in the texts of a known field.
+func (v Reading) explain(t i18n.Texts) Reading {
+	m, ok := catalogue[v.Path]
+	if !ok {
+		return v
+	}
+	v.Name, v.Note, v.Text = t.Fields[v.Path], t.Notes[v.Path], v.Raw
 	switch {
-	case m.Name == "":
-	case noReading(path, raw):
-		v.Text = "pas de mesure"
+	case noReading(v.Path, v.Raw):
+		v.Text = t.Value("no_reading")
 	case m.Values != nil:
-		if v.Text = m.Values[raw]; v.Text == "" {
-			v.Text = "valeur inconnue"
+		key, ok := m.Values[v.Raw]
+		if !ok {
+			key = "unknown_value"
 		}
+		v.Text = t.Value(key)
 	case m.format != nil:
-		v.Text = m.format(raw)
+		v.Text = m.format(t, v.Raw)
 	case m.Unit != "":
-		v.Text = raw + " " + m.Unit
-		if f, err := strconv.ParseFloat(raw, 64); err == nil && m.Unit != "°" {
+		v.Text = v.Raw + " " + m.Unit
+		if f, err := strconv.ParseFloat(v.Raw, 64); err == nil && m.Unit != "°" {
 			v.Text = strconv.FormatFloat(math.Round(f*100)/100, 'f', -1, 64) + " " + m.Unit
 		}
-	default:
-		v.Text = raw
 	}
-	r[path] = v
+	return v
 }
 
 func flatten(path string, v any, emit func(path, raw string)) {
@@ -412,7 +421,7 @@ func (b *Bridge) Readings() []Reading {
 	defer b.mu.Unlock()
 	out := make([]Reading, 0, len(b.readings))
 	for _, r := range b.readings {
-		out = append(out, r)
+		out = append(out, r.explain(b.Texts))
 	}
 	sort.Slice(out, func(i, j int) bool {
 		if (out[i].Name == "") != (out[j].Name == "") {
