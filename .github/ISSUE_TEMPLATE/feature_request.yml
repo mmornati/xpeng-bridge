@@ -1,0 +1,15 @@
+name: An idea
+description: A value, a dashboard, a language or something else that is missing.
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This program only reads: ideas that control the car, or answer a captcha, will not be accepted. [xpengtoolkit](https://github.com/xpengtoolkit/xpengtoolkit) can control the car.
+  - type: textarea
+    id: need
+    attributes:
+      label: What you would like to do
+      description: The need first, then your idea if you have one.
+    validations:
+      required: true

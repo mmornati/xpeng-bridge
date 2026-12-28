@@ -1,0 +1,9 @@
+# The import page of v0.1.0 opens a blank issue with a title: keep this on.
+blank_issues_enabled: true
+contact_links:
+  - name: Documentation
+    url: https://mmornati.github.io/xpeng-bridge/
+    about: Install, choose a setup, and see what data you get.
+  - name: Security problem
+    url: https://github.com/mmornati/xpeng-bridge/security/advisories/new
+    about: Report it privately, never in an issue.
