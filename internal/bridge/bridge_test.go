@@ -165,8 +165,8 @@ func TestCarClock(t *testing.T) {
 	}
 	defer func(l *time.Location) { time.Local = l }(time.Local)
 	time.Local = paris
-	if want := time.Date(2026, 12, 27, 11, 4, 35, 0, paris).UnixMilli(); carClock("1798340675000") != strconv.FormatInt(want, 10) {
-		t.Errorf("got %s, want %d", carClock("1798340675000"), want)
+	if want := time.Date(2026, 1, 15, 12, 0, 0, 0, paris).UnixMilli(); carClock("1768449600000") != strconv.FormatInt(want, 10) {
+		t.Errorf("got %s, want %d", carClock("1768449600000"), want)
 	}
 	if carClock("0") != "0" {
 		t.Error("no charge yet")
