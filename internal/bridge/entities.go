@@ -100,7 +100,7 @@ func (b *Bridge) values(now time.Time) map[string]any {
 		out[k] = v
 	}
 	for key, path := range map[string]string{"speed": "interval.drive.speed", "charge_power": "interval.charge.power"} {
-		if now.Sub(b.readings[path].At) > liveFor {
+		if v := b.readings[path]; noReading(path, v.Raw) || now.Sub(v.At) > liveFor {
 			delete(out, key)
 		}
 	}
