@@ -260,6 +260,8 @@ func (s *Server) automatic(f func(r *http.Request, cookie string) error) http.Ha
 					text = s.Texts.Page["auto_wrong_cookie"]
 				case errors.Is(err, portal.ErrSignedOut):
 					text = s.Texts.Page["auto_refused"]
+				case errors.Is(err, portal.ErrBroken):
+					text = strings.ReplaceAll(s.Texts.Page["auto_broken"], "{error}", err.Error())
 				}
 				reply(w, http.StatusBadGateway, map[string]string{"error": text})
 				return
