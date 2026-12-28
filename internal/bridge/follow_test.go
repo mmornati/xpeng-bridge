@@ -71,6 +71,7 @@ func TestOneQueryWhenLockedAfterADrive(t *testing.T) {
 		want   []time.Duration
 	}{
 		{"locked after unloading", []event{{0, 1, 1}, {5 * s, 4, 0}, {30 * s, 4, 0}, {8 * m, -1, 1}, {10 * m, -1, 1}}, []time.Duration{8 * m}},
+		{"locked at once", []event{{0, 1, 0}, {5 * s, 4, 0}, {10 * s, -1, 1}}, []time.Duration{30 * s}},
 		{"never locked", []event{{0, 1, 1}, {5 * s, 4, 0}}, nil},
 		{"left again", []event{{0, 1, 0}, {5 * s, 4, 0}, {1 * m, 1, 1}}, nil},
 		{"locked the next day", []event{{0, 1, 0}, {5 * s, 4, 0}, {20 * time.Hour, -1, 1}}, nil},

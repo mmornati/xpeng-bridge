@@ -251,7 +251,7 @@ func (b *Bridge) ask(now time.Time, kind string, build func(uid, vin string, now
 	if b.car == nil || !b.car.IsConnectionOpen() {
 		return errors.New("the car stream is not open")
 	}
-	if now.Sub(b.asked) < 30*time.Second {
+	if now.Sub(b.asked) < askGap {
 		return errors.New("already asked less than 30 seconds ago")
 	}
 	b.asked = now

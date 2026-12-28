@@ -11,6 +11,7 @@ import (
 const (
 	driveEvery  = 30 * time.Second
 	chargeEvery = 5 * time.Minute
+	askGap      = 30 * time.Second // between any two queries
 	evidenceFor = 10 * time.Minute // two cloud reads
 	arrivedMax  = time.Hour        // a lock later than that is not the end of the drive
 	lockedMax   = 3 * time.Minute  // after that the car may be asleep
@@ -78,6 +79,8 @@ func (b *Bridge) lastLook(now time.Time) bool {
 		b.arrived = time.Time{}
 		return false
 	case lock.Raw != "1" || !lock.Changed.After(b.arrived):
+		return false
+	case now.Sub(b.asked) < askGap: // often: the last query of the drive
 		return false
 	}
 	b.arrived = time.Time{}
