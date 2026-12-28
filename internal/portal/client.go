@@ -15,6 +15,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"time"
 
 	"github.com/mmornati/xpeng-bridge/internal/export"
 )
@@ -40,28 +41,32 @@ var (
 	ErrSignedOut = errors.New("the website's session has ended")
 	// ErrCookie is returned for a text that is not the session's cookie.
 	ErrCookie = errors.New("this is not the value of the cookie " + sessionCookie)
+	// ErrBroken means the website itself has a problem.
+	ErrBroken = errors.New("XPENG's website has a problem")
 	errLimit  = errors.New("XPENG's limit of requests for today is reached")
 )
 
-// parseCookies accepts the value of the session's cookie, or a whole Cookie
-// header, of which it keeps the session's cookies.
+// parseCookies accepts the Cookie line a browser sends to the website, of which
+// it keeps the session's cookies, or the value of the first one alone.
 func parseCookies(text string) (map[string]string, error) {
 	text = strings.TrimSpace(text)
-	if !strings.Contains(text, sessionCookie+"=") {
-		if strings.ContainsAny(text, " ;") || strings.Contains(strings.TrimRight(text, "="), "=") {
-			return nil, ErrCookie // another cookie
-		}
+	if len(text) >= 7 && strings.EqualFold(text[:7], "cookie:") {
+		text = text[7:]
+	}
+	if !strings.Contains(text, "=") {
 		text = sessionCookie + "=" + text
 	}
-	list, err := http.ParseCookie(strings.TrimSpace(strings.TrimPrefix(text, "Cookie:")))
-	if err != nil {
-		return nil, ErrCookie // the parser's error can hold the value
-	}
 	found := map[string]string{}
-	for _, c := range list {
-		if strings.HasPrefix(c.Name, "wasx") {
-			found[c.Name] = c.Value
+	for part := range strings.SplitSeq(text, ";") {
+		name, value, _ := strings.Cut(strings.TrimSpace(part), "=")
+		if !strings.HasPrefix(name, "wasx") && name != "deviceid" {
+			continue
 		}
+		c := http.Cookie{Name: name, Value: value}
+		if value == "" || c.Valid() != nil || strings.ContainsAny(value, " ,") {
+			return nil, ErrCookie
+		}
+		found[name] = value
 	}
 	if len(found[sessionCookie]) < 16 {
 		return nil, ErrCookie
@@ -98,8 +103,9 @@ func (p *Portal) call(ctx context.Context, method, path string, body map[string]
 	if err != nil {
 		return err
 	}
-	for k, v := range map[string]string{"Accept": "application/json", "Content-Type": "application/json", "User-Agent": "xpeng-bridge",
-		"country": country, "language": p.Locale, "languageCode": p.Locale} {
+	// With "application/json" alone in Accept, the website answers 502
+	for k, v := range map[string]string{"Accept": "application/json, text/plain, */*", "Content-Type": "application/json", "User-Agent": "xpeng-bridge",
+		"country": country, "language": p.Locale, "languageCode": p.Locale, "timezone": time.Local.String(), "Referer": page} {
 		req.Header.Set(k, v)
 	}
 	for name, value := range p.state.Cookies {
@@ -118,7 +124,11 @@ func (p *Portal) call(ctx context.Context, method, path string, body map[string]
 		Code int             `json:"code"`
 		Data json.RawMessage `json:"data"`
 	}
-	if err := json.Unmarshal(b, &answer); err != nil {
+	err = json.Unmarshal(b, &answer)
+	if resp.StatusCode >= 500 || answer.Code >= 500 && answer.Code < 600 {
+		return fmt.Errorf("%w (%s, code %d)", ErrBroken, resp.Status, answer.Code)
+	}
+	if err != nil {
 		return fmt.Errorf("XPENG's website answered %s, not in JSON", resp.Status)
 	}
 	switch answer.Code {

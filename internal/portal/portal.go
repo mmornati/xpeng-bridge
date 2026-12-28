@@ -46,8 +46,9 @@ type Status struct {
 // Portal asks for an export every week. It sends nothing before Connect.
 type Portal struct {
 	Site    string
-	Locale  string // the website's version, such as fr-FR
-	VIN     string // needed when the account sees several cars
+	Locale  string        // the website's version, such as fr-FR
+	VIN     string        // needed when the account sees several cars
+	Pause   time.Duration // before the second try of Connect
 	Web     *http.Client
 	Files   *http.Client
 	Import  func(context.Context, *export.Data) (export.Summary, error)
@@ -68,7 +69,7 @@ func New(s State) *Portal {
 	client := func(limit time.Duration) *http.Client {
 		return &http.Client{Timeout: limit, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	}
-	p := &Portal{Site: Site, Locale: "fr-FR", Web: client(30 * time.Second), Files: client(10 * time.Minute), wake: make(chan struct{}, 1), state: s}
+	p := &Portal{Site: Site, Locale: "fr-FR", Pause: 3 * time.Second, Web: client(30 * time.Second), Files: client(10 * time.Minute), wake: make(chan struct{}, 1), state: s}
 	p.show()
 	return p
 }
@@ -105,7 +106,16 @@ func (p *Portal) Connect(ctx context.Context, text string) error {
 	defer p.work.Unlock()
 	before := p.state.Cookies
 	p.state.Cookies = cookies
-	if _, err := p.vehicle(ctx); err != nil {
+	_, err = p.vehicle(ctx)
+	if errors.Is(err, ErrBroken) { // often gone the second time
+		select {
+		case <-ctx.Done():
+		case <-time.After(p.Pause):
+		}
+		_, err = p.vehicle(ctx)
+	}
+	if err != nil {
+		slog.Warn("export: not connected", "error", err)
 		p.state.Cookies = before
 		return err
 	}
