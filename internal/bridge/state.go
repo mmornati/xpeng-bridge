@@ -65,6 +65,7 @@ func (s State) merge(c map[string]any) bool {
 	for _, d := range sensors {
 		v, ok := number(c, d.path)
 		if !ok || d.key == "cabin_temp" && v >= 87.5 || d.key == "soc" && (v < 0 || v > 100) ||
+			v == -1 && (d.key == "range" || d.key == "speed" || d.key == "charge_power") ||
 			d.key == "odometer" && (v <= 0 || v < s["odometer"]) {
 			continue
 		}

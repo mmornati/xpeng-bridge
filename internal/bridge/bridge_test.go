@@ -505,3 +505,64 @@ func TestDiscoveryOfWhatIsOn(t *testing.T) {
 		t.Errorf("car alone: %d entities, %d removed", n, r)
 	}
 }
+
+func TestOldCloudValuesAreDropped(t *testing.T) {
+	const old = 10 * time.Minute
+	for _, c := range []struct {
+		name            string
+		ago             time.Duration // since the car spoke
+		soc, dist, kind float64       // from the cloud; the car said 60 %, 250 km, standard 4
+		km              float64       // the car said 1000
+		wantSOC, wantKm string
+		wantDist        string
+	}{
+		{"newer", old, 58, 240, 4, 1010, "58", "1010", "240"},
+		{"same place, charged", old, 80, 330, 4, 1000, "80", "1000", "330"},
+		{"odometer rounded down", old, 61, 254, 4, 999, "61", "1000", "254"},
+		{"old snapshot", old, 90, 380, 4, 950, "60", "1000", "250"},
+		{"the car has just spoken", time.Minute, 59, 246, 4, 1001, "60", "1001", "250"},
+		{"another range standard", old, 58, 380, 1, 1010, "58", "1010", "250"},
+		{"no standard given", old, 58, 240, -1, 1010, "58", "1010", "240"},
+	} {
+		b := &Bridge{}
+		b.apply("car", map[string]any{"instant": map[string]any{
+			"charge":   map[string]any{"battery_soc": 60.0},
+			"odometer": map[string]any{"avalible_driving_distance": 250.0, "range_type": 4.0, "total_mileage": 1000.0}}})
+		for path, v := range b.readings {
+			v.At = v.At.Add(-c.ago)
+			b.readings[path] = v
+		}
+		b.apply("cloud", map[string]any{"instant": map[string]any{
+			"charge":   map[string]any{"battery_soc": c.soc},
+			"odometer": map[string]any{"avalible_driving_distance": c.dist, "range_type": c.kind, "total_mileage": c.km}}})
+		for _, w := range []struct{ key, path, want string }{
+			{"soc", "charge.battery_soc", c.wantSOC},
+			{"range", "odometer.avalible_driving_distance", c.wantDist},
+			{"odometer", "odometer.total_mileage", c.wantKm},
+		} {
+			if got, state := b.readings[w.path].Raw, strconv.FormatFloat(b.state[w.key], 'f', -1, 64); got != w.want || state != w.want {
+				t.Errorf("%s: %s is %s on the page and %s in Home Assistant, want %s", c.name, w.key, got, state, w.want)
+			}
+		}
+		if v := b.readings["odometer.range_type"]; v.Raw != "4" || v.Source != "car" {
+			t.Errorf("%s: range standard %s from the %s", c.name, v.Raw, v.Source)
+		}
+	}
+}
+
+func TestMinusOneIsNoReading(t *testing.T) {
+	b := &Bridge{}
+	frame := func(dist, speed, power float64) {
+		b.apply("car", map[string]any{
+			"instant":  map[string]any{"odometer": map[string]any{"avalible_driving_distance": dist}},
+			"interval": map[string]any{"drive": map[string]any{"speed": speed}, "charge": map[string]any{"power": power}}})
+	}
+	frame(250, 50, 7)
+	frame(-1, -1, -1)
+	got := b.values(time.Now())
+	_, speed := got["speed"]
+	_, power := got["charge_power"]
+	if got["range"] != 250.0 || speed || power {
+		t.Fatalf("%v", got)
+	}
+}

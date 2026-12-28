@@ -319,6 +319,51 @@ func (r readings) keep(source, path, raw string) bool {
 		ok && old.Source == "car" && noReading(path, raw) && !noReading(path, old.Raw)
 }
 
+const (
+	carFirst  = 2 * time.Minute    // the cloud's battery level and range can be older than that
+	oldBy     = 1.0                // km: less can be rounding
+	rangeType = 7 * 24 * time.Hour // how long the car's choice of range standard counts
+)
+
+// dropOld removes from a cloud snapshot the battery level, range and odometer
+// that are older than what we know, or in another range standard. XPENG
+// sometimes serves an old snapshot again: its odometer is then behind.
+func (r readings) dropOld(instant map[string]any, now time.Time) {
+	const soc, dist, kind, km = "charge.battery_soc", "odometer.avalible_driving_distance", "odometer.range_type", "odometer.total_mileage"
+	drop := func(paths ...string) {
+		for _, path := range paths {
+			section, field, _ := strings.Cut(path, ".")
+			if m, ok := instant[section].(map[string]any); ok {
+				delete(m, field)
+			}
+		}
+	}
+	fresh := func(path string, age time.Duration) bool {
+		v := r[path]
+		return v.Source == "car" && !noReading(path, v.Raw) && now.Sub(v.At) < age
+	}
+	if last, ok := r.float(km); ok {
+		if got, ok := number(instant, km); ok && got > 0 && got < last {
+			drop(km)
+			if last-got > oldBy {
+				drop(soc, dist, kind)
+			}
+		}
+	}
+	if fresh(soc, carFirst) {
+		drop(soc)
+	}
+	if fresh(dist, carFirst) {
+		drop(dist, kind)
+	}
+	if fresh(kind, rangeType) {
+		if got, ok := number(instant, kind); ok && got > 0 && strconv.FormatFloat(got, 'f', -1, 64) != r[kind].Raw {
+			drop(dist)
+		}
+		drop(kind) // so that it stays known as the car's
+	}
+}
+
 func (r readings) add(source string, root any, now time.Time) {
 	valid, said := number(root, "interval.drive.coordValid")
 	soc, hadSOC := r.float("charge.battery_soc")

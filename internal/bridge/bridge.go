@@ -246,6 +246,9 @@ func (b *Bridge) apply(source string, content map[string]any) {
 	}
 	delete(content, "code")
 	now := time.Now()
+	if instant, ok := content["instant"].(map[string]any); ok && source == "cloud" {
+		b.readings.dropOld(instant, now)
+	}
 	b.readings.add(source, content, now)
 	b.noteGear(now)
 	if b.History != nil {
