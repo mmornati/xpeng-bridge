@@ -1,68 +1,156 @@
-# xpeng-bridge
+<p align="center"><img src="docs/images/hero.svg" alt="xpeng-bridge: your XPENG's data, on your own machine" width="100%"></p>
 
-Your XPENG's data, on your own machine. It is one small Go program in one
-container, and it only reads: it cannot command the car.
+<p align="center">
+<a href="https://github.com/mmornati/xpeng-bridge/actions/workflows/ci.yaml"><img src="https://github.com/mmornati/xpeng-bridge/actions/workflows/ci.yaml/badge.svg?branch=main" alt="ci"></a>
+<a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-1fd6a0" alt="MIT license"></a>
+<img src="https://img.shields.io/badge/car-read--only-4f8cff" alt="Read-only">
+<img src="https://img.shields.io/badge/image-amd64%20%7C%20arm64-5b7391" alt="amd64 and arm64">
+</p>
 
-- **For every owner in Europe:** it keeps the driving data that XPENG gives you on
-  request, second by second, in your own database. No other account, no certificate.
-- **If you want more:** it reads the live state of the car (battery, charge,
-  position, doors, tyres, climate, messages...) and sends it to Home Assistant over
-  MQTT.
+<p align="center">
+<a href="#install">Install</a> ·
+<a href="#try-it-without-a-car">Try it without a car</a> ·
+<a href="#choose-your-setup">Choose your setup</a> ·
+<a href="#what-data-you-get">What data you get</a> ·
+<a href="#live-data">Live data</a> ·
+<a href="#thanks-to-xpengtoolkit">Thanks</a>
+</p>
 
-Each part is turned on by itself, on a page in your browser.
+Your XPENG records its speed, battery, tyres and pedals every second. This small
+program brings that data home: into your own database, your own dashboards and, if
+you want, Home Assistant. It is one Go program in one container, and it only reads:
+it cannot command the car.
+
+- **For every owner in Europe:** the driving data that XPENG gives you on request, up
+  to 30 days at a time. No other account, no certificate.
+- **If you want more:** the live state of the car (battery, charge, position, doors,
+  tyres, climate, messages...), in the same database and in Home Assistant.
+
+<p align="center"><img src="docs/images/grafana-one-drive.png" alt="Grafana: speed, battery power, battery level and temperature of one drive that ends with a fast charge" width="100%"></p>
+<p align="center"><sub>A motorway drive, then a fast charge, in the Grafana dashboards that come with the program. Every screenshot here shows an <a href="docs/demo/make_export.py">invented car</a>.</sub></p>
 
 > **Unofficial.** This project is not affiliated with, endorsed by or supported
 > by XPENG. The live data relies on a private API that can change or close at any time, and
 > XPENG could restrict an account that uses it. Check the terms that apply to
 > you, and use it at your own risk.
 
-Tested with one car, a European G6, on real drives, charges and exports. Other
-models may send other values, or name the columns of their export differently: the
-page lists those it did not find.
+## What you see
+
+| Drives | Charging |
+|:---:|:---:|
+| <img src="docs/images/grafana-drives.png" alt="Dashboard of the drives: distance, consumption, time, top speed, distance per day"> | <img src="docs/images/grafana-charging.png" alt="Dashboard of the charges: energy, time, power, battery level and temperature"> |
+| **Car** | **Your export, added in the browser** |
+| <img src="docs/images/grafana-car.png" alt="Dashboard of the car: tyre pressures, battery voltage, odometer, accelerations"> | <img src="docs/images/import.png" alt="The import page after a month was added"> |
+
+In the car dashboard, the rear right tyre loses a little every day: a slow leak is easy
+to see on a month.
+
+## How it works
+
+<p align="center"><img src="docs/images/flows.svg" alt="The export and the live data meet in xpeng-bridge, which feeds VictoriaMetrics, Grafana, CSV files and Home Assistant" width="100%"></p>
+
+There are two ways in, and each works without the other. The **export** is the past,
+second by second, from your main account. The **live data** is the present, from a
+second account that you share the car with.
+
+## Choose your setup
+
+| I want | XPENG accounts | App's certificate | Turn on | You get |
+|---|:---:|:---:|---|---|
+| **The history only** | 1, yours | no | Exports and history | Grafana and CSV, second by second |
+| **The history, and a reminder in Home Assistant** | 1, yours | no | Exports and history, Home Assistant | the same, plus the date of the last automatic export and a sensor that says when it needs a new login |
+| **The live car in Home Assistant** | 2 | yes | Live data, Home Assistant | the entities of the car; [no database needed](#home-assistant-alone) |
+| **The live car, without Home Assistant** | 2 | yes | Live data, Exports and history | the main live values in Grafana and CSV, and all of them on a page |
+| **Everything** | 2 | yes | all three | the history from both ways in, and the entities |
+
+Start with the first one. The rest is added later on the same page, without losing
+anything.
+
+## What data you get
+
+| | Export | Live data |
+|---|:---:|:---:|
+| How often | every second, while the car is awake | cloud every 5 min; from the car itself, [only if you allow it](#asking-the-car) |
+| The past | up to 30 days per export | from the day you turn it on |
+| Speed, odometer, battery level | ✅ | ✅ |
+| Tyre pressures, charge power | ✅ | ✅ |
+| Battery voltage, current and temperatures | ✅ | voltage and current while charging |
+| Accelerations, steering wheel, pedals, motor torque | ✅ | |
+| **Position** | | ✅ |
+| Range, charge limit, time left, cable | | ✅ |
+| Doors, windows, bonnet, boot, lock | | ✅ |
+| Climate, cabin temperature, heated seats and wheel | | ✅ |
+| Sentinel mode, messages of the app, picture of the car | | ✅ |
+| Software version and update waiting | | ✅ |
+
+The live data reaches Home Assistant as entities. The database keeps its main values:
+battery, range, odometer, speed, position, charge, cabin temperature and tyres.
 
 ## Install
 
 You need Docker with Compose 2.24 or later. In an empty folder:
 
     curl -LO https://raw.githubusercontent.com/mmornati/xpeng-bridge/main/compose.yaml
-    docker compose up -d
+    docker compose --profile grafana up -d
     docker compose logs xpeng-bridge
 
-This starts the program and [VictoriaMetrics](https://docs.victoriametrics.com/),
-the database that keeps the history. The logs give a code. Open
-http://localhost:8090: any user name works, and the code is the password. Choose a
-password, keep "Exports and history" on, save, and the program starts again by
-itself.
+This starts the program, [VictoriaMetrics](https://docs.victoriametrics.com/), which is
+the database that keeps the history, and [Grafana](#grafana) with the dashboards. Leave
+`--profile grafana` out if you do not want it.
 
-Then http://localhost:8090/import says how to ask XPENG for your export and where to
-drop it.
+1. **Set it up.** The logs give a code. Open http://localhost:8090: any user name works,
+   and the code is the password. Choose a password, keep "Exports and history" on, and
+   save. The program starts again by itself.
+2. **Ask XPENG for your export.** http://localhost:8090/import says how.
+3. **Add it.** Choose the ZIP on that page and press "Add to the history".
+4. **Look.** Open http://localhost:3000 with the user `admin` and the password `admin`,
+   and choose another password.
+
+<details>
+<summary>What the setup page looks like</summary>
+<p align="center"><img src="docs/images/setup.png" alt="The setup page, with a switch for each part and a Test button" width="560"></p>
+</details>
 
 The pages only answer on the machine itself. To open them from another one, put
 `PAGE_ADDRESS=` and your server's LAN address in a file named `.env`, on a network
 you trust, and never open them to the internet.
 
-## What it can do
+### Try it without a car
 
-| | What it needs | What you get |
-|---|---|---|
-| Exports and history | an export you ask XPENG for | speed, battery, charging, tyres and driving, second by second, for up to 30 days per export, without the position |
-| Live data | a second XPENG account and the app's certificate | the state of the car, its position and its messages |
-| Home Assistant | an MQTT broker | the entities of what is on |
+This writes the export of an invented car, the one of the screenshots:
 
-The program turns on what is configured, on [its setup page](#setup-page) or with
-[variables](#settings). The history of an export is read in the
-database, for example with Grafana: Home Assistant dates an MQTT value when it
-arrives, so it cannot receive the past.
+    curl -LO https://raw.githubusercontent.com/mmornati/xpeng-bridge/main/docs/demo/make_export.py
+    python3 make_export.py demo-export.zip
+
+Add it like a real one. Its data has the same label as a real export, so use a separate
+installation, or take it out before you add yours: see [History](#history).
+
+## Does it work with my car?
+
+| | State |
+|---|---|
+| European G6, exports and live data | checked on one car, with real drives, charges and exports |
+| Other models | nothing in the code is made for the G6 alone, but none has been tried |
+| Setup page, exports | tried in a browser with invented exports |
+| First XPENG login right after the setup page | not tried yet with a real account; the login itself is |
+| Sentinel mode "on", new login by itself | not seen for real yet |
+
+**You drive another model?** Choose your export on the import page and press "Check the
+compatibility". It adds nothing and works without a database. It writes a report to paste
+in an [issue](https://github.com/mmornati/xpeng-bridge/issues/new), without VIN, date,
+position, mileage or speed. The issue is public: read the report before you post it.
 
 ## Using your data
 
 Everything is in VictoriaMetrics, on your machine:
 
 - **CSV**: http://localhost:8090/import downloads any period.
-- **Grafana**: dashboards are ready, see [below](#grafana).
+- **Grafana**: the dashboards are ready, see below.
 - **Its own page**: http://localhost:8428/vmui draws a query such as
   `wican_log_value{param="SOC"}`.
-- **Home Assistant** gets the live data. See [History](#history) for the names.
+- **Home Assistant** gets the live data. It cannot receive the past, because it dates an
+  MQTT value when it arrives: that is why the history has its own database. See
+  [History](#history) for the names.
 
 ### Grafana
 
@@ -112,33 +200,6 @@ by itself, in the same container.
   network as it is. Use it on the machine itself or on a network you trust.
 - Lost the password? Run `docker compose exec xpeng-bridge /xpeng-bridge reset-password`,
   then `docker compose restart xpeng-bridge`: the logs give a new code.
-
-## Thanks to xpengtoolkit
-
-This project exists because of
-[xpengtoolkit](https://github.com/xpengtoolkit/xpengtoolkit). Its authors worked
-out the protocol, the signatures, the login and the meaning of most values. The
-protocol code here is a port of theirs, under the MIT License (see `NOTICE`).
-
-xpengtoolkit is a complete Home Assistant integration. It can also control the
-car, renew its session without you, and more. If you want those features, use it.
-
-## Why a separate program
-
-We wanted less, with fewer rights:
-
-- **Home Assistant holds no XPENG secret.** An integration runs inside Home
-  Assistant and can reach everything it can. Here the account, the tokens and the
-  certificate stay in a separate container, and Home Assistant only receives
-  values over MQTT.
-- **No command exists in the code.** xpengtoolkit has a read-only setting; here
-  there is nothing to switch on. This does not limit the account itself: someone
-  who steals its password has the rights XPENG gives it.
-- **No captcha solver.** You solve the slider yourself, in your browser, when
-  XPENG asks for it. The program never answers one.
-- **A parked car is left alone.** See [Asking the car](#asking-the-car).
-
-The container has a read-only file system, no Linux capability and no shell.
 
 ## Live data
 
@@ -272,8 +333,8 @@ the car has been.
 ### Filling the holes with XPENG's export
 
 XPENG gives the owner, under the EU Data Act, what the car recorded in the last 30
-days. Ask for it at https://www.xpeng.com/data-act/my-data, then drop the ZIP on
-http://localhost:8090/import. That page lists the steps.
+days. Ask for it at https://www.xpeng.com/data-act/my-data, choose the ZIP on
+http://localhost:8090/import and press "Add to the history". That page lists the steps.
 
 The same page can also turn on automatic exports. They are off until you paste the
 `Cookie` line of a session you opened yourself on XPENG's website, because its
@@ -314,6 +375,33 @@ position, the VIN and the account:
     docker compose exec xpeng-bridge /xpeng-bridge fields
 
 The `data` volume holds the session and the last position. Treat it as a secret.
+
+## Thanks to xpengtoolkit
+
+**This project exists because of
+[xpengtoolkit](https://github.com/xpengtoolkit/xpengtoolkit).** Its authors worked
+out the protocol, the signatures, the login and the meaning of most values. The
+protocol code here is a port of theirs, under the MIT License (see `NOTICE`).
+
+xpengtoolkit is a complete Home Assistant integration. It can also control the
+car, renew its session without you, and more. If you want those features, use it.
+
+## Why a separate program
+
+We wanted less, with fewer rights:
+
+- **Home Assistant holds no XPENG secret.** An integration runs inside Home
+  Assistant and can reach everything it can. Here the account, the tokens and the
+  certificate stay in a separate container, and Home Assistant only receives
+  values over MQTT.
+- **No command exists in the code.** xpengtoolkit has a read-only setting; here
+  there is nothing to switch on. This does not limit the account itself: someone
+  who steals its password has the rights XPENG gives it.
+- **No captcha solver.** You solve the slider yourself, in your browser, when
+  XPENG asks for it. The program never answers one.
+- **A parked car is left alone.** See [Asking the car](#asking-the-car).
+
+The container has a read-only file system, no Linux capability and no shell.
 
 ## Development
 
