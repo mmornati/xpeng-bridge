@@ -39,6 +39,28 @@ func TestValuesForHomeAssistant(t *testing.T) {
 	}
 }
 
+// An automation can wait for the code, whatever the language of the state.
+func TestTextStatesHaveACode(t *testing.T) {
+	b := &Bridge{Texts: french}
+	b.apply("car", map[string]any{"instant": map[string]any{
+		"charge": map[string]any{"charging_state": 2.0, "charge_gun_status": 4.0},
+		"seat":   map[string]any{"driver_seat_heat": 2.0},
+		"drive":  map[string]any{"shift_state": 4.0},
+	}})
+	got := b.values(time.Now())
+	for key, want := range map[string]any{
+		"charge_state": "en charge", "charge_state_code": "charging", "seat_heat_driver": "niveau 2", "seat_heat_driver_code": "level_2",
+		"gear": "P", "gear_code": "P", "wheel_heat": nil, "wheel_heat_code": nil,
+	} {
+		if v, ok := got[key]; !ok || v != want {
+			t.Errorf("%s = %v, want %v", key, v, want)
+		}
+	}
+	if _, ok := got["sentinel_code"]; ok {
+		t.Error("a binary sensor has a code")
+	}
+}
+
 func TestOnlyOffLastsWhenTheCarIsSilent(t *testing.T) {
 	b := &Bridge{Texts: french}
 	b.apply("car", map[string]any{

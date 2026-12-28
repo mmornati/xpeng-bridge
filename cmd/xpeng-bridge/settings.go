@@ -121,12 +121,7 @@ func (*setup) Current() (web.SetupState, error) {
 	return state, nil
 }
 
-func (s *setup) Problem() string {
-	if s.problem == nil {
-		return ""
-	}
-	return s.problem.Error()
-}
+func (s *setup) Problem() error { return s.problem }
 
 func (s *setup) Restart() { s.restart() }
 
@@ -162,7 +157,7 @@ func candidate(change web.SetupChange) (s settings, dir string, done func(), err
 	done = func() { _ = os.RemoveAll(temp) }
 	for _, name := range certFiles {
 		if change.Certificate[name] == "" {
-			return s, "", done, fmt.Errorf("the certificate needs its three files: %s", strings.Join(certFiles, ", "))
+			return s, "", done, i18n.Problem("certificate_files", "list", strings.Join(certFiles, ", "))
 		}
 		if err = os.WriteFile(filepath.Join(dir, name), []byte(change.Certificate[name]), 0o600); err != nil {
 			return s, "", done, err
@@ -238,21 +233,21 @@ func testDatabase(ctx context.Context, base string) error {
 	defer resp.Body.Close()
 	var answer struct{ Status string }
 	if json.NewDecoder(io.LimitReader(resp.Body, 1<<16)).Decode(&answer) != nil || answer.Status != "success" {
-		return fmt.Errorf("this is not VictoriaMetrics (it answered %s)", resp.Status)
+		return i18n.Problem("not_database", "answer", resp.Status)
 	}
 	return nil
 }
 
 func testBroker(address, user, password string) error {
 	if u, err := url.Parse(address); err != nil || u.Host == "" {
-		return errors.New("MQTT_URL must look like tcp://192.168.1.10:1883")
+		return i18n.Problem("broker_url", "name", "MQTT_URL")
 	}
 	m := mqtt.NewClient(mqtt.NewClientOptions().AddBroker(address).SetClientID("xpeng-bridge-setup").
 		SetUsername(user).SetPassword(password).SetAutoReconnect(false).SetConnectTimeout(8 * time.Second))
 	t := m.Connect()
 	if !t.WaitTimeout(10 * time.Second) {
 		m.Disconnect(0)
-		return errors.New("no answer from the broker")
+		return i18n.Problem("broker_silent")
 	}
 	if t.Error() == nil {
 		m.Disconnect(100)

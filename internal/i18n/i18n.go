@@ -15,9 +15,11 @@ var files embed.FS
 
 const fallback = "en"
 
-// Texts is one language, with English where a text is missing. Page.lang is the
-// language of the pages: English too when a file does not translate them.
+// Texts is one language, with English where a text is missing. Page.lang and
+// Page.dir are the language of the pages and its direction: English too when a file
+// does not translate them.
 type Texts struct {
+	Name     string            `json:"name"`     // the language, in the language itself
 	Fields   map[string]string `json:"fields"`   // names, by path of the field
 	Notes    map[string]string `json:"notes"`    // remarks, by path of the field
 	Values   map[string]string `json:"values"`   // what a value means
@@ -51,6 +53,29 @@ func Load(lang string) (Texts, error) {
 		}
 	}
 	return t, nil
+}
+
+// aliases are other codes that browsers send for some languages.
+var aliases = map[string]string{"no": "nb", "nn": "nb", "iw": "he", "in": "id"}
+
+// Match gives the first language of an Accept-Language header that exists: with its
+// region if there is a file for it, else without.
+func Match(header string) (code string, ok bool) {
+	for _, tag := range strings.Split(header, ",") {
+		tag, _, _ = strings.Cut(strings.TrimSpace(tag), ";")
+		base, _, _ := strings.Cut(strings.ToLower(tag), "-")
+		if other, ok := aliases[base]; ok {
+			base = other
+		}
+		for _, want := range []string{tag, base} {
+			for _, code := range Languages() {
+				if strings.EqualFold(code, want) {
+					return code, true
+				}
+			}
+		}
+	}
+	return "", false
 }
 
 // Value gives the text of a value. Some need none, such as WLTP or the gear D:

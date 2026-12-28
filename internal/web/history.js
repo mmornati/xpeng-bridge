@@ -31,7 +31,7 @@ const off = document.getElementById('auto-off');
 const sayAuto = text => { document.getElementById('auto-status').textContent = text; };
 
 function showAuto(s) {
-  const when = d => new Date(d).toLocaleString(document.documentElement.lang, { dateStyle: 'medium', timeStyle: 'short' });
+  const when = d => new Date(d).toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'short' });
   const known = d => !d.startsWith('0001'); // the zero time in Go
   const lines = [];
   if (!s.on) lines.push(t('auto_state_off'));
@@ -39,7 +39,7 @@ function showAuto(s) {
   else if (s.waiting) lines.push(t('auto_state_waiting'));
   else if (known(s.nextAt) && new Date(s.nextAt) > new Date()) lines.push(t('auto_state_next', { next: when(s.nextAt) }));
   else lines.push(t('auto_state_soon'));
-  if (known(s.importedAt)) lines.push(t('auto_state_last', { last: when(s.importedAt), points: s.points.toLocaleString(document.documentElement.lang) }));
+  if (known(s.importedAt)) lines.push(t('auto_state_last', { last: when(s.importedAt), points: s.points.toLocaleString(locale) }));
   if (s.error && !s.signedOut) lines.push(t('auto_state_error', { error: s.error }));
   sayAuto(lines.join('\n'));
   off.hidden = !s.on;

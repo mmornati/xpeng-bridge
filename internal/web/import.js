@@ -1,6 +1,8 @@
 'use strict';
 const texts = JSON.parse(document.getElementById('texts').textContent);
-const t = (key, values = {}) => texts[key].replace(/\{(\w+)\}/g, (_, name) => values[name]);
+const t = (key, values = {}) => texts[key].replace(/\{(\w+)\}/g, (_, name) => (document.dir === 'rtl' ? `\u2068${values[name]}\u2069` : values[name])); // a value keeps its own direction
+// Thai would count the years from Buddha, and some Arabic use other digits.
+const locale = new Intl.Locale(document.documentElement.lang, { calendar: 'gregory', numberingSystem: 'latn' });
 const by = id => document.getElementById(id);
 
 const input = by('files');
@@ -35,11 +37,10 @@ async function send(path, running, failed) {
 by('add')?.addEventListener('click', async () => {
   const answer = await send('/api/import', 'import_running', 'import_failed');
   if (!answer) return;
-  const lang = document.documentElement.lang;
-  const day = s => new Date(s).toLocaleDateString(lang);
+  const day = s => new Date(s).toLocaleDateString(locale);
   const lines = [t(answer.points ? 'import_done' : 'import_nothing', {
     from: day(answer.from), to: day(answer.to), added: answer.added, known: answer.known,
-    points: answer.points.toLocaleString(lang),
+    points: answer.points.toLocaleString(locale),
   })];
   if (answer.missing) lines.push(t('import_missing', { list: answer.missing.join(', ') }));
   if (answer.unusable) lines.push(t('import_unusable', { list: answer.unusable.join(', ') }));

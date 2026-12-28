@@ -212,7 +212,7 @@ const maxUpload = 1 << 30 // the unpacked files of 30 days are about 175 MB
 func (s *Server) upload(w http.ResponseWriter, r *http.Request, add func(name string, r io.Reader) error) (done func(), ok bool) {
 	done, ok = export.Begin()
 	if !ok {
-		reply(w, http.StatusConflict, map[string]string{"error": s.Texts.Page["import_busy"]})
+		reply(w, http.StatusConflict, map[string]string{"error": s.guess(r).Page["import_busy"]})
 		return nil, false
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, maxUpload)
@@ -225,7 +225,7 @@ func (s *Server) upload(w http.ResponseWriter, r *http.Request, add func(name st
 	}
 	if err != io.EOF {
 		slog.Warn("export not read", "error", err)
-		reply(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		reply(w, http.StatusBadRequest, map[string]string{"error": s.guess(r).Explain(err)})
 		done()
 		return nil, false
 	}
@@ -258,7 +258,7 @@ func (s *Server) addExport(w http.ResponseWriter, r *http.Request) {
 	sum, err := s.Import(r.Context(), data)
 	if err != nil {
 		slog.Warn("export not added", "error", err)
-		refuse(http.StatusBadGateway, err.Error())
+		refuse(http.StatusBadGateway, s.Texts.Explain(err))
 		return
 	}
 	slog.Info("export added", "stretches", sum.Added, "known", sum.Known, "points", sum.Points)

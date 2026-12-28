@@ -4,7 +4,7 @@ Thank you for helping. The most useful thing today needs no code: only a Europea
 been tried, so **[tell us how it works with your car](https://github.com/mmornati/xpeng-bridge/issues/new?template=compatibility.yml)**.
 
 Other good ways to help: a [bug report](https://github.com/mmornati/xpeng-bridge/issues/new?template=bug_report.yml),
-a corrected [translation](README.md#languages), a clearer sentence in the documentation, or code.
+a corrected [translation](docs/translations.md), a clearer sentence in the documentation, or code.
 
 ## Never in an issue or a pull request
 

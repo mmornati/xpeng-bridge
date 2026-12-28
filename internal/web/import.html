@@ -1,5 +1,5 @@
 <!doctype html>
-{{$t := .Texts.Page}}<html lang="{{$t.lang}}">
+{{$t := .Texts.Page}}<html lang="{{$t.lang}}" dir="{{$t.dir}}">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{{$t.import_title}}</title>
@@ -40,15 +40,15 @@
     <h2>{{$t.check_title}}</h2>
     <p>{{$t.check_help}}</p>
     <label class="field"><span>{{$t.check_car}}</span>
-      <input id="car" autocomplete="off" maxlength="60">
+      <input id="car" autocomplete="off" maxlength="60" dir="auto">
       <small>{{$t.check_car_help}}</small></label>
     <label class="field"><span>{{$t.check_software}}</span>
-      <input id="software" autocomplete="off" maxlength="60">
+      <input id="software" autocomplete="off" maxlength="60" dir="auto">
       <small>{{$t.check_software_help}}</small></label>
     <label class="field"><span>{{$t.check_country}}</span>
-      <input id="country" autocomplete="off" maxlength="60"></label>
+      <input id="country" autocomplete="off" maxlength="60" dir="auto"></label>
     <label class="field"><span>{{$t.check_report}}</span>
-      <textarea id="report" rows="12" readonly spellcheck="false" lang="en"></textarea></label>
+      <textarea id="report" rows="12" readonly spellcheck="false" lang="en" dir="ltr"></textarea></label>
     <p class="buttons">
       <button id="copy" type="button" class="main">{{$t.check_copy}}</button>
       <a id="issue" class="button" href="https://github.com/mmornati/xpeng-bridge/issues/new?template=compatibility.yml" rel="noreferrer" target="_blank">{{$t.check_open}}</a>
