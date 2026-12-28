@@ -34,6 +34,9 @@ import (
 
 const broker = "iot-app-global.xiaopeng.com:8885"
 
+// version is set when the image is built.
+var version = "dev"
+
 func main() {
 	run := serve
 	if len(os.Args) > 1 {
@@ -50,8 +53,11 @@ func main() {
 			run = grafanaFiles
 		case "reset-password":
 			run = resetPassword
+		case "version":
+			fmt.Println(version)
+			return
 		default:
-			fmt.Fprintln(os.Stderr, "usage: xpeng-bridge [probe|fields|ask|ask-full|reset-password|grafana-files folder]")
+			fmt.Fprintln(os.Stderr, "usage: xpeng-bridge [probe|fields|ask|ask-full|reset-password|grafana-files folder|version]")
 			os.Exit(2)
 		}
 	}
@@ -259,6 +265,7 @@ func pick(list []xpeng.Vehicle, vin string) (xpeng.Vehicle, error) {
 func serve() error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	slog.Info("starting", "version", version)
 	s, err := loadSettings()
 	if err != nil {
 		return err

@@ -2,6 +2,7 @@
 
 <p align="center">
 <a href="https://github.com/mmornati/xpeng-bridge/actions/workflows/ci.yaml"><img src="https://github.com/mmornati/xpeng-bridge/actions/workflows/ci.yaml/badge.svg?branch=main" alt="ci"></a>
+<a href="https://github.com/mmornati/xpeng-bridge/releases/latest"><img src="https://img.shields.io/github/v/release/mmornati/xpeng-bridge?color=1fd6a0" alt="latest release"></a>
 <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-1fd6a0" alt="MIT license"></a>
 <img src="https://img.shields.io/badge/car-read--only-4f8cff" alt="Read-only">
 <img src="https://img.shields.io/badge/image-amd64%20%7C%20arm64-5b7391" alt="amd64 and arm64">
@@ -91,7 +92,7 @@ battery, range, odometer, speed, position, charge, cabin temperature and tyres.
 
 You need Docker with Compose 2.24 or later. In an empty folder:
 
-    curl -LO https://raw.githubusercontent.com/mmornati/xpeng-bridge/main/compose.yaml
+    curl -LO https://github.com/mmornati/xpeng-bridge/releases/latest/download/compose.yaml
     docker compose --profile grafana up -d
     docker compose logs xpeng-bridge
 
@@ -115,6 +116,22 @@ the database that keeps the history, and [Grafana](#grafana) with the dashboards
 The pages only answer on the machine itself. To open them from another one, put
 `PAGE_ADDRESS=` and your server's LAN address in a file named `.env`, on a network
 you trust, and never open them to the internet.
+
+### Update
+
+    docker compose --profile grafana pull
+    docker compose --profile grafana up -d
+
+The [releases](https://github.com/mmornati/xpeng-bridge/releases) say what changed. The
+image `ghcr.io/mmornati/xpeng-bridge` has these tags:
+
+| Tag | What it is |
+|---|---|
+| `latest` | the last release, used by `compose.yaml` |
+| `X.Y.Z`, `X.Y` | one release, or the last one of its series |
+| `edge` | the `main` branch, not released yet |
+
+`docker compose exec xpeng-bridge /xpeng-bridge version` says which one runs.
 
 ### Try it without a car
 
@@ -418,6 +435,10 @@ The container has a read-only file system, no Linux capability and no shell.
     docker compose -f compose.yaml -f compose.build.yaml up -d --build
 
 The tests use invented values and local servers. They never contact XPENG.
+
+To publish a release, open Actions > release > Run workflow and type the new version,
+such as `1.2.3`. It tests `main`, publishes the image for amd64 and arm64, then creates the
+tag and the release, with the merged pull requests as notes.
 
 ## License
 
