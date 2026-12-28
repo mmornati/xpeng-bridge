@@ -243,7 +243,7 @@ func serve() error {
 		return err
 	}
 	values := filepath.Join(c.DataDir, "values.json")
-	b := &bridge.Bridge{ID: c.ID, Texts: c.Texts, Save: func(s bridge.Snapshot) error { return writeJSON(values, s) }}
+	b := &bridge.Bridge{ID: c.ID, Texts: c.Texts, Stalled: make(chan struct{}, 1), Save: func(s bridge.Snapshot) error { return writeJSON(values, s) }}
 	b.Restore(lastValues(values))
 	if c.VMURL != "" {
 		b.History = bridge.NewHistory(c.VMURL)
@@ -300,6 +300,9 @@ func serve() error {
 		}
 		select {
 		case <-next:
+		case <-b.Stalled:
+			slog.Warn("the car stream delivers nothing, opening a new one")
+			w.close()
 		case <-loggedIn:
 			w.close()
 			b.SetSession(true, api.Session().LoginAt)
