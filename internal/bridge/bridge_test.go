@@ -440,3 +440,37 @@ func TestDiscovery(t *testing.T) {
 		t.Fatalf("availability: %s", b)
 	}
 }
+
+// broker records what is published.
+type recorder struct {
+	mqtt.Client
+	sent []string
+}
+
+func (b *recorder) IsConnectionOpen() bool { return true }
+
+func (b *recorder) Publish(_ string, _ byte, _ bool, p any) mqtt.Token {
+	b.sent = append(b.sent, string(p.([]byte)))
+	return &mqtt.DummyToken{}
+}
+
+func TestOnlyNewMessagesAreSent(t *testing.T) {
+	ha := &recorder{}
+	b := &Bridge{ID: "abc", HA: ha}
+	list := []Message{{ID: "1", Text: "one"}, {ID: "2", Text: "two"}}
+	b.AddMessages(list)
+	b.AddMessages(list)
+	if len(ha.sent) != 1 || !strings.Contains(ha.sent[0], `"two"`) {
+		t.Fatalf("at the start: %q", ha.sent)
+	}
+	b.AddMessages(append(list, Message{ID: "3", Title: "three"}, Message{ID: "4", Text: "four"}))
+	if len(ha.sent) != 3 || !strings.Contains(ha.sent[1], `"three"`) || !strings.Contains(ha.sent[2], `"four"`) {
+		t.Fatalf("new messages: %q", ha.sent)
+	}
+	b = &Bridge{ID: "abc", HA: ha}
+	b.AddMessages(nil)
+	b.AddMessages(list[:1])
+	if len(ha.sent) != 4 {
+		t.Fatalf("the first message ever: %q", ha.sent)
+	}
+}

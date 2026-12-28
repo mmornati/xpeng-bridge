@@ -25,6 +25,41 @@ func (b *Bridge) SetSoftware(s Software) {
 	b.publishExtras()
 }
 
+// Message is a message of the XPENG app.
+type Message struct {
+	ID       string `json:"-"`
+	Title    string `json:"title"`
+	Text     string `json:"message"`
+	Category string `json:"category"`
+	Time     string `json:"time"`
+}
+
+// AddMessages sends the messages that are new, oldest first, so that each one
+// can start an automation. The first time, only the latest is sent: the others
+// arrived before the program started.
+func (b *Bridge) AddMessages(list []Message) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	first := b.known == nil
+	known := map[string]bool{}
+	for i, m := range list {
+		known[m.ID] = true
+		if b.known[m.ID] || first && i < len(list)-1 {
+			continue
+		}
+		b.message = &m
+		b.publishMessage()
+	}
+	b.known = known
+}
+
+func (b *Bridge) publishMessage() {
+	if b.message != nil {
+		out, _ := json.Marshal(b.message)
+		b.publish("xpeng/"+b.ID+"/message", out)
+	}
+}
+
 // SetPicture gives Home Assistant the picture of the car.
 func (b *Bridge) SetPicture(image []byte) {
 	b.mu.Lock()

@@ -157,7 +157,8 @@
     "queries": "Requests to the car today",
     "last_query": "Last request to the car",
     "software": "Software",
-    "picture": "Car picture"
+    "picture": "Car picture",
+    "message": "Last XPENG message"
   },
   "page": {
     "login_title": "XPENG login",

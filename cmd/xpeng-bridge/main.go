@@ -132,12 +132,16 @@ func httpClient(certDir string) (*http.Client, error) {
 	if err != nil {
 		return nil, err
 	}
+	return clientWith(cfg), nil
+}
+
+func clientWith(cfg *tls.Config) *http.Client {
 	return &http.Client{
 		Timeout:   30 * time.Second,
 		Transport: &http.Transport{TLSClientConfig: cfg, IdleConnTimeout: 30 * time.Second},
 		// Requests carry the account's tokens: never follow them elsewhere.
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
-	}, nil
+	}
 }
 
 func connectHA(c config, b *bridge.Bridge) {
@@ -242,6 +246,11 @@ func serve() error {
 	if err != nil {
 		return err
 	}
+	public, err := xpeng.PublicTLSConfig(c.CertDir)
+	if err != nil {
+		return err
+	}
+	api.Messages = clientWith(public)
 	values := filepath.Join(c.DataDir, "values.json")
 	b := &bridge.Bridge{ID: c.ID, Texts: c.Texts, Save: func(s bridge.Snapshot) error { return writeJSON(values, s) }}
 	b.Restore(lastValues(values))
@@ -324,8 +333,9 @@ type worker struct {
 	live mqtt.Client
 	stop chan struct{}
 	// pictured is the address of the picture already sent.
-	pictured string
-	extrasAt time.Time // next reading of what rarely changes
+	pictured   string
+	extrasAt   time.Time // next reading of what rarely changes
+	messagesAt time.Time
 }
 
 func (w *worker) close() {
@@ -378,12 +388,34 @@ func (w *worker) step() error {
 			slog.Warn("software version or picture not read, will retry", "error", err)
 		}
 	}
+	if now := time.Now(); now.After(w.messagesAt) {
+		w.messagesAt = now.Add(messagesEvery)
+		if err := w.messages(); err != nil {
+			w.messagesAt = now.Add(extrasRetry)
+			slog.Warn("messages not read, will retry", "error", err)
+		}
+	}
+	return nil
+}
+
+func (w *worker) messages() error {
+	list, err := w.api.ListMessages()
+	if err != nil {
+		return err
+	}
+	out := make([]bridge.Message, len(list))
+	for i, m := range list {
+		out[i] = bridge.Message{ID: m.ID, Title: m.Title, Text: m.Text, Category: m.Category, Time: m.Time}
+	}
+	w.b.AddMessages(out)
+	slog.Info("messages read", "count", len(out))
 	return nil
 }
 
 const (
-	extrasEvery = 6 * time.Hour
-	extrasRetry = time.Hour
+	messagesEvery = 15 * time.Minute // six requests each time
+	extrasEvery   = 6 * time.Hour
+	extrasRetry   = time.Hour
 )
 
 // extras reads the software version and the picture, from XPENG's servers only.

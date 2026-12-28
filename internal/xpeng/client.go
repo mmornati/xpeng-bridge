@@ -83,6 +83,11 @@ type Session struct {
 type Client struct {
 	HTTP *http.Client
 	Base string
+	// Messages reaches the message centre, which has a public certificate. When
+	// nil, there are no messages.
+	Messages *http.Client
+	// MessagesBase is its address.
+	MessagesBase string
 	// Save persists the session every time it changes.
 	Save func(Session) error
 
@@ -102,7 +107,7 @@ func NewDeviceID() string {
 
 // NewClient restores a session.
 func NewClient(h *http.Client, s Session, save func(Session) error) (*Client, error) {
-	c := &Client{HTTP: h, Base: BaseURL, Save: save, s: s}
+	c := &Client{HTTP: h, Base: BaseURL, MessagesBase: messagesURL, Save: save, s: s}
 	if s.WrappedKey != "" {
 		pool, err := KeyPool(s.WrappedKey, s.DeviceID)
 		if err != nil {
@@ -162,6 +167,7 @@ type envelope struct {
 
 type request struct {
 	method     string // POST when empty
+	base       string // another XPENG server than Client.Base
 	path, body string
 	signed     bool // sealed with the key set
 	authed     bool // carries the account's tokens
@@ -175,6 +181,13 @@ func (r request) verb() string {
 	return r.method
 }
 
+func (c *Client) address(r request) string {
+	if r.base != "" {
+		return r.base + r.path
+	}
+	return c.Base + r.path
+}
+
 func (c *Client) headers(r request, now time.Time) (map[string]string, error) {
 	c.seq = (c.seq + 1) % 10000
 	h := map[string]string{
@@ -182,7 +195,7 @@ func (c *Client) headers(r request, now time.Time) (map[string]string, error) {
 		"Xp-Uid": "0", "Xp-Client": fmt.Sprintf(clientInfo, now.UnixMilli(), c.s.DeviceID),
 		"Xp-Nonce": fmt.Sprintf("%d%04d", now.UnixMilli(), c.seq), "Xp-Encryption-Type": "2", "Xp-Tee-Version": "2",
 	}
-	address := c.Base + r.path
+	address := c.address(r)
 	if r.signed {
 		h["Xp-Tee-Id"], h["Xp-Tee-Version"] = c.s.TeeID, fmt.Sprint(c.s.TeeVersion)
 		extra := ""
@@ -239,7 +252,7 @@ func (c *Client) send(r request) (json.RawMessage, error) {
 	if err != nil {
 		return nil, err
 	}
-	req, err := http.NewRequest(r.verb(), c.Base+r.path, strings.NewReader(r.body))
+	req, err := http.NewRequest(r.verb(), c.address(r), strings.NewReader(r.body))
 	if err != nil {
 		return nil, err
 	}
@@ -247,7 +260,11 @@ func (c *Client) send(r request) (json.RawMessage, error) {
 		req.Header.Set(k, v)
 	}
 	name, _, _ := strings.Cut(r.path, "?") // the query can hold the VIN: keep it out of the logs
-	resp, err := c.HTTP.Do(req)
+	client := c.HTTP
+	if r.base != "" {
+		client = c.Messages
+	}
+	resp, err := client.Do(req)
 	var failed *url.Error
 	if errors.As(err, &failed) {
 		return nil, fmt.Errorf("%s: %w", name, failed.Err)
@@ -511,10 +528,10 @@ func (c *Client) optional(r request, out any) error {
 		return errors.New("not logged in")
 	}
 	r.signed, r.authed = true, true
-	pool := c.pool
+	pool, xid := c.pool, c.xid
 	data, err := c.send(r)
-	c.pool = pool
-	if err != nil {
+	c.pool, c.xid = pool, xid
+	if err != nil || len(data) == 0 {
 		return err
 	}
 	return json.Unmarshal(data, out)

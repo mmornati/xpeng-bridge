@@ -157,7 +157,8 @@
     "queries": "Demandes à la voiture aujourd'hui",
     "last_query": "Dernière demande à la voiture",
     "software": "Logiciel",
-    "picture": "Image de la voiture"
+    "picture": "Image de la voiture",
+    "message": "Dernier message XPENG"
   },
   "page": {
     "login_title": "Connexion XPENG",
