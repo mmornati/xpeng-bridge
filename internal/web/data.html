@@ -1,24 +1,24 @@
 <!doctype html>
-<html lang="fr">
+{{$t := .Texts.Page}}<html lang="{{.Texts.Lang}}">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="refresh" content="60">
-<title>Données XPENG</title>
+<title>{{$t.data_title}}</title>
 <link rel="stylesheet" href="/style.css">
 <main class="wide">
-  <h1>Données XPENG</h1>
-  {{if not .}}<p>Rien n’a encore été lu depuis le démarrage.</p>{{else}}
-  <p>« Reçu » est l’heure où le conteneur a obtenu la valeur. La voiture a pu la mesurer bien avant. « Cloud » : dernière valeur connue de XPENG. « Flux » : message envoyé par la voiture.</p>
+  <h1>{{$t.data_title}}</h1>
+  {{if not .Readings}}<p>{{$t.nothing_read}}</p>{{else}}
+  <p>{{$t.data_help}}</p>
   <table>
-    <thead><tr><th>Donnée</th><th>Valeur</th><th>Brut</th><th>Source</th><th>Reçu</th><th>Changé</th></tr></thead>
+    <thead><tr><th>{{$t.field}}</th><th>{{$t.value}}</th><th>{{$t.raw}}</th><th>{{$t.source}}</th><th>{{$t.received}}</th><th>{{$t.changed}}</th></tr></thead>
     <tbody>
-    {{range .}}<tr{{if not .Name}} class="unknown"{{end}}>
+    {{range .Readings}}<tr{{if not .Name}} class="unknown"{{end}}>
       <td>{{if .Name}}{{.Name}}<br>{{end}}<code>{{.Path}}</code></td>
-      <td>{{if .Name}}{{.Text}}{{else}}sens inconnu{{end}}{{if .Note}}<br><small>{{.Note}}</small>{{end}}</td>
-      <td><code>{{.Raw}}</code></td><td>{{.Source}}</td><td>{{clock .At}}</td><td>{{clock .Changed}}</td>
+      <td>{{if .Name}}{{.Text}}{{else}}{{$t.meaning_unknown}}{{end}}{{if .Note}}<br><small>{{.Note}}</small>{{end}}</td>
+      <td><code>{{.Raw}}</code></td><td>{{index $t (printf "source_%s" .Source)}}</td><td>{{clock .At}}</td><td>{{clock .Changed}}</td>
     </tr>
     {{end}}</tbody>
   </table>{{end}}
-  <p><a href="/">Connexion</a></p>
+  <p><a href="/">{{$t.login_link}}</a></p>
 </main>
 </html>

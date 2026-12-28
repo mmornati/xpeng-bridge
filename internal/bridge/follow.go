@@ -29,7 +29,7 @@ func (b *Bridge) follow(now time.Time) time.Duration {
 	r := b.readings
 	seen := func(path string) (Reading, bool) {
 		v, ok := r[path]
-		return v, ok && v.Source == "flux"
+		return v, ok && v.Source == "car"
 	}
 	gear, ok := seen("drive.shift_state")
 	if ok && now.Sub(gear.At) < evidenceFor {
@@ -54,7 +54,7 @@ func (b *Bridge) follow(now time.Time) time.Duration {
 // noteGear remembers when a drive ends, from what the car has just said.
 func (b *Bridge) noteGear(now time.Time) {
 	gear, ok := b.readings["drive.shift_state"]
-	if !ok || gear.Source != "flux" || !gear.At.Equal(now) {
+	if !ok || gear.Source != "car" || !gear.At.Equal(now) {
 		return
 	}
 	switch gear.Raw {

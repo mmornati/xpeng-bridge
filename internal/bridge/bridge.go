@@ -11,6 +11,8 @@ import (
 	"time"
 
 	mqtt "github.com/eclipse/paho.mqtt.golang"
+
+	"github.com/mmornati/xpeng-bridge/internal/i18n"
 )
 
 // PassiveQuery asks for the state without waking the car. The cloud nearly
@@ -38,6 +40,8 @@ func query(uid, vin string, now time.Time, seq, msgType int, content map[string]
 type Bridge struct {
 	HA mqtt.Client // nil: log only
 	ID string
+	// Texts is the language of the names and states.
+	Texts i18n.Texts
 	// Save keeps the last values across restarts. It may be nil.
 	Save func(Snapshot) error
 	// History keeps the values over time. It may be nil.
@@ -71,15 +75,20 @@ type Snapshot struct {
 	Readings map[string]Reading `json:"readings"`
 }
 
-// Restore puts back a saved snapshot, before any new value arrives. Texts are
-// made again, because this version may explain a value better.
+// oldSources are the names used in snapshots saved before the languages existed.
+var oldSources = map[string]string{"flux": "car", "calcul": "computed"}
+
+// Restore puts back a saved snapshot, before any new value arrives.
 func (b *Bridge) Restore(s Snapshot) {
 	if s.State == nil || s.Readings == nil {
 		return
 	}
 	b.state, b.readings = s.State, readings{}
 	for path, v := range s.Readings {
-		if v.Source == "calcul" && path != calcRising || // that one is an event, with its own age limit
+		if source, ok := oldSources[v.Source]; ok {
+			v.Source = source
+		}
+		if v.Source == "computed" && path != calcRising || // that one is an event, with its own age limit
 			v.Source == "cloud" && strings.HasPrefix(path, "window.") {
 			continue
 		}
@@ -111,7 +120,7 @@ func (b *Bridge) publish(topic string, payload []byte) {
 func (b *Bridge) Announce() {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	topic, cfg := Discovery(b.ID)
+	topic, cfg := Discovery(b.ID, b.Texts)
 	b.publish(topic, cfg)
 	b.publish(BridgeTopic(b.ID), []byte("online"))
 	b.publishSession()
@@ -171,7 +180,7 @@ func (b *Bridge) OnFrame(p []byte) {
 	flatten("", c, func(string, string) { n++ })
 	slog.Info("car message", "bytes", len(p), "state", ok, "fields", n)
 	if ok {
-		b.apply("flux", c)
+		b.apply("car", c)
 	}
 }
 
@@ -209,7 +218,7 @@ func (b *Bridge) apply(source string, content map[string]any) {
 			}
 		}()
 	}
-	if source == "flux" && content["instant"] != nil {
+	if source == "car" && content["instant"] != nil {
 		if m, ok := content["instant"].(map[string]any); ok && len(m) > 0 {
 			b.silent = 0
 		}
@@ -222,7 +231,7 @@ func (b *Bridge) apply(source string, content map[string]any) {
 		b.moved = now
 	}
 	// The cloud never carries speed or power, so with it they would be old ones.
-	moving := source == "flux" && (b.state["speed"] > 0 || b.readings.charging(time.Now()))
+	moving := source == "car" && (b.state["speed"] > 0 || b.readings.charging(time.Now()))
 	if moving || known && b.state["odometer"] > odometer {
 		b.lastActive = time.Now()
 	}

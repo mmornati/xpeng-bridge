@@ -9,11 +9,13 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/mmornati/xpeng-bridge/internal/bridge"
+	"github.com/mmornati/xpeng-bridge/internal/i18n"
 	"github.com/mmornati/xpeng-bridge/internal/xpeng"
 )
 
@@ -137,10 +139,14 @@ func TestLoginRefreshAndExpiry(t *testing.T) {
 		t.Fatal(err)
 	}
 	c.Base = api.URL
+	texts, err := i18n.Load("fr")
+	if err != nil {
+		t.Fatal(err)
+	}
 	done := 0
-	page := httptest.NewServer((&Server{Client: c, Email: "a@b.test", Password: "synthetic", PagePassword: "page-password",
+	page := httptest.NewServer((&Server{Client: c, Email: "a@b.test", Password: "synthetic", PagePassword: "page-password", Texts: texts,
 		Valid: c.LoggedIn, Done: func() { done++ },
-		Readings: func() []bridge.Reading { return []bridge.Reading{{Path: "x.y", Raw: "<script>"}} }}).Handler())
+		Readings: func() []bridge.Reading { return []bridge.Reading{{Path: "x.y", Raw: "<script>", Source: "car"}} }}).Handler())
 	defer page.Close()
 
 	call := func(path, pw, body string, header ...string) (int, string) {
@@ -179,7 +185,7 @@ func TestLoginRefreshAndExpiry(t *testing.T) {
 		t.Fatalf("saved session: %+v", saved)
 	}
 
-	req, _ := http.NewRequest("GET", page.URL+"/donnees", nil)
+	req, _ := http.NewRequest("GET", page.URL+"/data", nil)
 	if r, err := page.Client().Do(req); err != nil || r.StatusCode != 401 {
 		t.Fatal("the car's data is readable without the password")
 	}
@@ -244,5 +250,36 @@ func TestLoginRefreshAndExpiry(t *testing.T) {
 	}
 	if v, err := c.Vehicles(); err != nil || len(v) != 1 {
 		t.Fatalf("after the new login: %v %v", v, err)
+	}
+}
+
+// Every text the script asks for must exist, and the page must carry them.
+func TestPageTexts(t *testing.T) {
+	texts, err := i18n.Load("en")
+	if err != nil {
+		t.Fatal(err)
+	}
+	js, err := files.ReadFile("page.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	asked := regexp.MustCompile(`\bt\('(\w+)'`).FindAllStringSubmatch(string(js), -1)
+	if len(asked) < 10 {
+		t.Fatalf("only %d texts found in the script", len(asked))
+	}
+	for _, m := range asked {
+		if texts.Page[m[1]] == "" {
+			t.Errorf("no text for %s", m[1])
+		}
+	}
+	w := httptest.NewRecorder()
+	r := httptest.NewRequest("GET", "/", nil)
+	r.SetBasicAuth("x", "page-password")
+	(&Server{Texts: texts, PagePassword: "page-password"}).Handler().ServeHTTP(w, r)
+	_, rest, _ := strings.Cut(w.Body.String(), `type="application/json">`)
+	embedded, _, _ := strings.Cut(rest, "</script>")
+	got := map[string]string{}
+	if err := json.Unmarshal([]byte(embedded), &got); err != nil || got["done"] != texts.Page["done"] || !strings.Contains(w.Body.String(), `<html lang="en">`) {
+		t.Fatalf("page: %v\n%s", err, w.Body)
 	}
 }

@@ -1,4 +1,8 @@
 'use strict';
+const texts = JSON.parse(document.getElementById('texts').textContent);
+// t gives a text of the page's language, with its {placeholders} filled in.
+const t = (key, values = {}) => texts[key].replace(/\{(\w+)\}/g, (_, name) => values[name]);
+
 // XPENG's captcha vendor. The puzzle is solved by the person, in this browser.
 const CAPTCHA_SDK = 'https://cstaticdun.126.net/load.min.js';
 const GUARDIAN_SDK = 'https://xp-static-eur.oss-eu-central-1.aliyuncs.com/xp-ucenter/staticResource/yidun.js';
@@ -27,7 +31,7 @@ function load(src) {
     const s = document.createElement('script');
     s.src = src;
     s.onload = resolve;
-    s.onerror = () => { s.remove(); reject(new Error(`Impossible de charger ${new URL(src).host}. Un bloqueur de publicité ou un DNS filtrant peut en être la cause.`)); };
+    s.onerror = () => { s.remove(); reject(new Error(t('load_failed', { host: new URL(src).host }))); };
     document.head.append(s);
   });
 }
@@ -36,36 +40,36 @@ function slider(captchaId) {
   document.getElementById('captcha').replaceChildren();
   return new Promise((resolve, reject) => {
     initNECaptcha({
-      captchaId, element: '#captcha', mode: 'embed', width: '320px', lang: 'fr',
+      captchaId, element: '#captcha', mode: 'embed', width: '320px', lang: document.documentElement.lang,
       // By default the vendor follows this page's http, which our policy blocks.
       protocol: 'https',
       // A failed try is not final: the widget offers another puzzle.
       onVerify: (err, data) => { if (!err && data && data.validate) resolve(data.validate); },
-      onError: err => reject(new Error(`Captcha : ${(err && err.message) || err}`)),
-    }, undefined, err => reject(new Error(`Le puzzle ne s’affiche pas : ${(err && err.message) || err}`)));
+      onError: err => reject(new Error(t('captcha_error', { error: (err && err.message) || err }))),
+    }, undefined, err => reject(new Error(t('captcha_hidden', { error: (err && err.message) || err }))));
   });
 }
 
 button.addEventListener('click', async () => {
   button.disabled = true;
   try {
-    say('Contact de XPENG…');
+    say(t('contacting'));
     const { captchaId } = await api('/api/start');
     if (captchaId) {
       await load(CAPTCHA_SDK);
-      say('Fais glisser la pièce du puzzle.');
+      say(t('slide'));
       const validate = await slider(captchaId);
-      say('Vérification du captcha…');
+      say(t('checking'));
       await api('/api/slider', { validate });
       await load(GUARDIAN_SDK);
       const guardian = await createNEGuardian({ appId: GUARDIAN_APP, timeout: 20000, protocol: 'https' }).getToken();
-      if (!guardian || !guardian.token) throw new Error('Le navigateur n’a pas obtenu le second jeton.');
-      say('Connexion…');
+      if (!guardian || !guardian.token) throw new Error(t('no_token'));
+      say(t('logging_in'));
       await api('/api/finish', { guardian: guardian.token });
     }
-    say('Connecté. Tu peux fermer cette page.');
+    say(t('done'));
   } catch (e) {
-    say(e.message + (blocked.size ? ` (bloqué par la page : ${[...blocked].join(', ')})` : ''));
+    say(e.message + (blocked.size ? ` ${t('blocked', { list: [...blocked].join(', ') })}` : ''));
     button.disabled = false;
   }
   document.getElementById('captcha').replaceChildren();
@@ -73,7 +77,7 @@ button.addEventListener('click', async () => {
 
 fetch('/api/status').then(r => r.json()).then(s => {
   say(s.connected
-    ? `Session active depuis le ${new Date(s.since).toLocaleString('fr-FR')}. Aucune action nécessaire.`
-    : 'La session XPENG a expiré ou n’existe pas encore.');
-  button.textContent = s.connected ? 'Se reconnecter quand même' : 'Se connecter';
-}).catch(() => say('Le conteneur ne répond pas.'));
+    ? t('active_since', { date: new Date(s.since).toLocaleString(document.documentElement.lang) })
+    : t('no_session'));
+  button.textContent = s.connected ? t('log_in_again') : t('log_in');
+}).catch(() => say(t('no_answer')));

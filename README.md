@@ -13,7 +13,7 @@ discovery. It can also keep a dated history in VictoriaMetrics.
 > you, and use it at your own risk.
 
 Tested with one car, a European G6, on a real drive and real charges. Other
-models may send other values. The web page and the entity names are in French.
+models may send other values.
 
 ## Thanks to xpengtoolkit
 
@@ -98,7 +98,7 @@ one ends the other's session.
 
 The program renews its session by itself. If XPENG ends it, the program logs in
 again once with the same device id. If XPENG then wants a captcha, it stops:
-`Connexion à refaire` turns on in Home Assistant, and you log in on the page. It
+`Login required` turns on in Home Assistant, and you log in on the page. It
 does not try after a session shorter than an hour.
 
 ## Asking the car
@@ -142,9 +142,22 @@ To send one request by hand:
 | `POLL_CLOUD` | `5m` | time between two cloud readings |
 | `POLL_PARKED`, `POLL_ACTIVE` | `1h`, `1m` | passive queries, with `query` |
 | `VM_URL` | | VictoriaMetrics, for the history |
+| `LANGUAGE` | `en` | see [Languages](#languages) |
 | `TZ` | `Europe/Paris` | must be the car's time zone |
 
 Every password also exists as `NAME_FILE`.
+
+## Languages
+
+`LANGUAGE` sets the language of the entity names, of text states such as
+`charging`, and of the two pages: `en` or `fr`. The entity ids are in English in
+every language, for example `sensor.xpeng_charge_state`. Home Assistant sees a
+text state as it is written, so an automation that waits for `charging` must be
+changed with the language.
+
+Each language is one file in `internal/i18n`, built into the program. To add one,
+copy `en.json` to `<code>.json` and translate the values. A missing text is shown
+in English.
 
 ## History
 
@@ -155,7 +168,7 @@ the car has been.
 
 ## Privacy
 
-http://localhost:8090/donnees lists every field read, with its meaning when
+http://localhost:8090/data lists every field read, with its meaning when
 known. Before you share anything in an issue, use this command, which hides the
 position, the VIN and the account:
 

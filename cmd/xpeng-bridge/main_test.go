@@ -49,6 +49,7 @@ func TestValuesSurviveARestart(t *testing.T) {
 func TestConfig(t *testing.T) {
 	t.Setenv("XPENG_EMAIL", "a@b.test")
 	t.Setenv("LOGIN_PASSWORD", "page-password")
+	t.Setenv("LANGUAGE", "") // some desktops set it for other programs
 	if _, err := loadConfig(); err == nil {
 		t.Fatal("missing password accepted")
 	}
@@ -61,6 +62,11 @@ func TestConfig(t *testing.T) {
 	if err != nil || c.Password != "secret " || c.CarMQTT != "off" {
 		t.Fatalf("%v %+v", err, c)
 	}
+	t.Setenv("LANGUAGE", "xx")
+	if _, err := loadConfig(); err == nil {
+		t.Fatal("an unknown language was accepted")
+	}
+	t.Setenv("LANGUAGE", "")
 	t.Setenv("POLL_CLOUD", "1s")
 	if _, err := loadConfig(); err == nil {
 		t.Fatal("a one second poll was accepted")
