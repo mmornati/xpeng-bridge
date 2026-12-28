@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>xpeng-bridge: your XPENG's data, at home</title>
+<meta name="description" content="Bring your XPENG's drives, charges and live state into your own database, Grafana and Home Assistant. Open source, read-only, unofficial.">
+<meta property="og:title" content="xpeng-bridge: your XPENG's data, at home">
+<meta property="og:description" content="Bring your XPENG's drives, charges and live state into your own database, Grafana and Home Assistant. Open source, read-only, unofficial.">
+<meta property="og:url" content="https://mmornati.github.io/xpeng-bridge/">
+<meta property="og:image" content="https://mmornati.github.io/xpeng-bridge/images/grafana-one-drive.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/site.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to the content</a>
+<header class="top"><div class="in"><a class="brand" href="index.html"><svg viewBox="30 70 910 330" aria-hidden="true"><path d="M46 300C42 246 66 214 122 202L250 180C322 118 400 88 510 86C620 85 702 116 776 176L868 196C912 206 926 240 924 298C923 322 912 332 890 334L72 334C54 334 48 322 46 300Z" fill="#1fd6a0"/><path d="M284 182C346 132 414 110 494 108L494 184ZM510 108C596 108 662 130 724 176L712 184L510 184Z" fill="#0a1020"/><g fill="#0a1020" stroke="#1fd6a0" stroke-width="22"><circle cx="218" cy="318" r="58"/><circle cx="748" cy="318" r="58"/></g></svg>xpeng-bridge</a><nav aria-label="Pages"><a href="index.html" aria-current="page">Home</a><a href="start.html">Get started</a><a href="flows.html">Data flows</a><a href="data.html">What data</a><a href="dashboards.html">Dashboards</a><a href="live.html">Live data</a><a href="credits.html">Credits</a></nav></div></header>
+<main id="main">
+<section class="hero">
+<div class="words"><div class="in">
+<h1>Your XPENG's data, at&nbsp;home</h1>
+<p class="lead">Your car records its speed, battery, tyres and pedals every second. This small program brings that home: into your own database, your own dashboards and, if you want, Home Assistant.</p>
+<div class="row"><a class="btn" href="start.html">Get started</a><a class="btn line" href="#tour">Watch the tour, one minute</a></div>
+</div></div>
+<div class="scene" id="scene"><canvas role="img" aria-label="The speed of one drive drawn as a landscape, with the car driving on it, and the battery power below"></canvas></div>
+<div class="dash">
+<div><span>Speed</span><b id="r-speed">0</b> <small>km/h</small></div>
+<div><span id="r-power-is">Power</span><b id="r-power">0</b> <small>kW</small></div>
+<div><span>Battery</span><b id="r-soc">82</b> <small>%</small></div>
+<div><span>Since departure</span><b id="r-time">0 h 00</b></div>
+<label for="moment">Move along this drive of 155 km (invented car)<input id="moment" type="range" min="0" max="637" value="0" step="1"></label>
+</div>
+</section>
+
+<section class="band green"><div class="in facts">
+<div><b>1 second</b><p>between two rows of the export that XPENG gives you on request, while the car is awake.</p></div>
+<div><b>30 days</b><p>of the past at a time, for every owner in Europe. No second account, no certificate.</p></div>
+<div><b>0 commands</b><p>in the code. The program reads. It cannot unlock, start or heat your car.</p></div>
+</div></section>
+
+<section class="band" id="tour"><div class="in stack">
+<h2>Your XPENG's data, at home (voice: elevenlabs.io)</h2>
+<p>What it does, in one minute. The film is drawn by your browser while it plays.</p>
+<div class="film"><iframe src="video/tour/index.html?embed=1&amp;lang=en" title="Your XPENG's data, at home (voice: elevenlabs.io)" allow="autoplay; fullscreen" allowfullscreen loading="lazy"></iframe></div>
+</div></section>
+
+<section class="band lift"><div class="in">
+<h2>What you will see</h2>
+<div class="tabs" role="tablist" aria-label="Dashboards">
+<button role="tab" id="t1" aria-controls="p1" aria-selected="true">One drive</button><button role="tab" id="t2" aria-controls="p2" aria-selected="false" tabindex="-1">Charging</button><button role="tab" id="t3" aria-controls="p3" aria-selected="false" tabindex="-1">The car</button><button role="tab" id="t4" aria-controls="p4" aria-selected="false" tabindex="-1">Home Assistant</button></div>
+<div role="tabpanel" id="p1" aria-labelledby="t1"><figure><img class="shot" src="images/grafana-one-drive.png" width="1600" height="1049" alt="One drive: speed, battery power, battery level and temperature, ending with a fast charge" loading="lazy"><figcaption>One motorway drive, then its fast charge, second by second.</figcaption></figure></div><div role="tabpanel" id="p2" aria-labelledby="t2" hidden><figure><img class="shot" src="images/grafana-charging.png" width="1600" height="1194" alt="The charging dashboard: energy, time, power, battery level and temperature" loading="lazy"><figcaption>Every charge: energy, time, power, and how the battery warms up.</figcaption></figure></div><div role="tabpanel" id="p3" aria-labelledby="t3" hidden><figure><img class="shot" src="images/grafana-car.png" width="1600" height="1280" alt="The car dashboard: tyre pressures, battery voltage, odometer, accelerations" loading="lazy"><figcaption>The rear right tyre loses a little every day. On a month, a slow leak is easy to see.</figcaption></figure></div><div role="tabpanel" id="p4" aria-labelledby="t4" hidden><figure><img class="shot" src="images/home-assistant.png" width="2040" height="1170" alt="A Home Assistant dashboard: the car, battery, charge power, tyres, doors and windows" loading="lazy"><figcaption>Home Assistant with its own cards, during a charge.</figcaption></figure></div>
+</div></section>
+
+<section class="band"><div class="in two top-align">
+<div class="stack"><h2>Which setup is yours?</h2><p>Start small. The rest is added later on the same page, without losing anything.</p>
+<div class="pick">
+<fieldset><legend>What do you want to see?</legend><div class="row"><button type="button" data-q="want" data-v="past">My past drives</button><button type="button" data-q="want" data-v="live">The car, live</button><button type="button" data-q="want" data-v="both">Both</button></div></fieldset>
+<fieldset><legend>Do you use Home Assistant?</legend><div class="row"><button type="button" data-q="ha" data-v="no">No</button><button type="button" data-q="ha" data-v="yes">Yes</button></div></fieldset>
+</div></div>
+<div class="answer" aria-live="polite"><h3 id="s-name">The history only</h3><p id="s-get">Every drive and charge, second by second, in Grafana and CSV.</p>
+<dl><dt>XPENG accounts</dt><dd id="s-accounts">1, yours</dd><dt>Certificate of the app</dt><dd id="s-cert">not needed</dd><dt>Turn on</dt><dd id="s-parts">Exports and history</dd></dl>
+<div class="row"><a class="btn" href="start.html">Install it</a><a class="btn line" href="flows.html">See how the data flows</a></div></div>
+</div></section>
+
+<section class="band lift"><div class="in stack">
+<p class="lead">This project exists because of</p>
+<p class="big">xpengtoolkit</p>
+<p>Its authors worked out the protocol, the signatures, the login and the meaning of most values. The protocol code here is a port of theirs. If you want to control the car from Home Assistant, use it: it is a complete integration.</p>
+<div class="row"><a class="btn" href="https://github.com/xpengtoolkit/xpengtoolkit">Visit xpengtoolkit</a><a class="btn line" href="credits.html">All the credits</a></div>
+</div></section>
+</main>
+<footer><div class="in">
+<p><strong>Unofficial.</strong> This project is not affiliated with, endorsed by or supported by XPENG. The live data relies on a private API that can change or close at any time, and XPENG could restrict an account that uses it. Check the terms that apply to you, and use it at your own risk.</p>
+<p>Every picture and every number of a drive on this site comes from an <a href="https://github.com/mmornati/xpeng-bridge/blob/main/docs/demo/make_export.py">invented car</a>.</p>
+<div class="row"><a href="https://github.com/mmornati/xpeng-bridge">Code on GitHub</a><a href="https://github.com/xpengtoolkit/xpengtoolkit">xpengtoolkit</a><a href="https://github.com/mmornati/xpeng-bridge/issues">Questions and issues</a><a href="https://github.com/mmornati/xpeng-bridge/blob/main/LICENSE">MIT License</a></div>
+</div></footer>
+<script src="assets/site.js"></script>
+<script src="video/tour/drive.js"></script>
+<script src="assets/drive-scene.js"></script>
+<script src="assets/setup-picker.js"></script>
+</body>
+</html>

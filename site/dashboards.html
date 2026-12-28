@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dashboards for your XPENG: Grafana and Home Assistant</title>
+<meta name="description" content="Three Grafana dashboards for drives, charging and the car, and an example Home Assistant dashboard made with standard cards.">
+<meta property="og:title" content="Dashboards for your XPENG: Grafana and Home Assistant">
+<meta property="og:description" content="Three Grafana dashboards for drives, charging and the car, and an example Home Assistant dashboard made with standard cards.">
+<meta property="og:url" content="https://mmornati.github.io/xpeng-bridge/dashboards.html">
+<meta property="og:image" content="https://mmornati.github.io/xpeng-bridge/images/grafana-one-drive.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/site.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to the content</a>
+<header class="top"><div class="in"><a class="brand" href="index.html"><svg viewBox="30 70 910 330" aria-hidden="true"><path d="M46 300C42 246 66 214 122 202L250 180C322 118 400 88 510 86C620 85 702 116 776 176L868 196C912 206 926 240 924 298C923 322 912 332 890 334L72 334C54 334 48 322 46 300Z" fill="#1fd6a0"/><path d="M284 182C346 132 414 110 494 108L494 184ZM510 108C596 108 662 130 724 176L712 184L510 184Z" fill="#0a1020"/><g fill="#0a1020" stroke="#1fd6a0" stroke-width="22"><circle cx="218" cy="318" r="58"/><circle cx="748" cy="318" r="58"/></g></svg>xpeng-bridge</a><nav aria-label="Pages"><a href="index.html">Home</a><a href="start.html">Get started</a><a href="flows.html">Data flows</a><a href="data.html">What data</a><a href="dashboards.html" aria-current="page">Dashboards</a><a href="live.html">Live data</a><a href="credits.html">Credits</a></nav></div></header>
+<main id="main">
+<section class="band"><div class="in stack"><h1>A month of driving, on one screen</h1>
+<p class="lead">Three Grafana dashboards come with the program. None of them shows the position of the car.</p><figure><img class="shot" src="images/grafana-drives.png" width="1600" height="491" alt="The drives dashboard: distance, consumption, time, top speed and distance per day"><figcaption>A month of drives: distance, consumption, driving time, top speed.</figcaption></figure></div></section>
+<section class="band lift"><div class="in two"><div class="stack"><h2>One drive, second by second</h2><p>Speed, power, battery level and temperature on the same time line. Zoom in on a climb, a traffic jam or the first minutes of a charge.</p></div><figure><img class="shot" src="images/grafana-one-drive.png" width="1600" height="1049" alt="One drive: speed, battery power, battery level and temperature, ending with a fast charge" loading="lazy"><figcaption>One motorway drive, then its fast charge, second by second.</figcaption></figure></div></section>
+<section class="band"><div class="in two"><div class="stack"><h2>What a charge really does</h2><p>The power falls as the battery fills. See how much energy went in, how long it took and how warm the battery was.</p><p class="quiet">Consumption, battery voltage and battery temperatures come from the exports or a WiCAN dongle: live data alone does not have them.</p></div><figure><img class="shot" src="images/grafana-charging.png" width="1600" height="1194" alt="The charging dashboard: energy, time, power, battery level and temperature" loading="lazy"><figcaption>Every charge: energy, time, power, and how the battery warms up.</figcaption></figure></div></section>
+<section class="band lift"><div class="in two"><div class="stack"><h2>The tyre that loses a little</h2><p>In this month, the rear right tyre goes down every day. The same dashboard keeps the voltage, the odometer and the accelerations.</p></div><figure><img class="shot" src="images/grafana-car.png" width="1600" height="1280" alt="The car dashboard: tyre pressures, battery voltage, odometer, accelerations" loading="lazy"><figcaption>The rear right tyre loses a little every day. On a month, a slow leak is easy to see.</figcaption></figure></div></section>
+<section class="band"><div class="in stack"><h2>The live car in Home Assistant</h2><p>The program announces the car over MQTT: Home Assistant creates the entities by itself. This example uses only the cards that Home Assistant comes with, and it is yours to copy.</p><figure><img class="shot" src="images/home-assistant.png" width="2040" height="1170" alt="A Home Assistant dashboard: the car, battery, charge power, tyres, doors and windows" loading="lazy"><figcaption>Home Assistant with its own cards, during a charge.</figcaption></figure>
+<div class="row"><a class="btn" href="https://github.com/mmornati/xpeng-bridge/blob/main/docs/home-assistant/dashboard.yaml">Get this dashboard (YAML)</a><a class="btn line" href="live.html">What the live data needs</a></div>
+<p>With the entities in place, an automation can tell you that the charge is over, that a window is open at night, or that a tyre is low.</p></div></section>
+<section class="band lift"><div class="in two even top-align">
+<div class="stack"><h2>Without a Grafana</h2><p>This starts one, with the database and the dashboards in place.</p><div class="code"><pre tabindex="0">docker compose --profile grafana up -d</pre><button class="copy" type="button">Copy</button></div><p>Then open <code>http://localhost:3000</code>, user <code>admin</code>, password <code>admin</code>, and choose another password.</p></div>
+<div class="stack"><h2>With your own Grafana</h2><p>For example the Home Assistant add-on. Add a Prometheus data source with the address of VictoriaMetrics, import the three files of <a href="https://github.com/mmornati/xpeng-bridge/tree/main/grafana/dashboards">grafana/dashboards</a>, and choose that source at the top of each.</p><p>From another machine, the database must be opened to your network: the <a href="https://github.com/mmornati/xpeng-bridge#grafana">README</a> says how, and what to be careful about.</p></div>
+</div></section>
+</main>
+<footer><div class="in">
+<p><strong>Unofficial.</strong> This project is not affiliated with, endorsed by or supported by XPENG. The live data relies on a private API that can change or close at any time, and XPENG could restrict an account that uses it. Check the terms that apply to you, and use it at your own risk.</p>
+<p>Every picture and every number of a drive on this site comes from an <a href="https://github.com/mmornati/xpeng-bridge/blob/main/docs/demo/make_export.py">invented car</a>.</p>
+<div class="row"><a href="https://github.com/mmornati/xpeng-bridge">Code on GitHub</a><a href="https://github.com/xpengtoolkit/xpengtoolkit">xpengtoolkit</a><a href="https://github.com/mmornati/xpeng-bridge/issues">Questions and issues</a><a href="https://github.com/mmornati/xpeng-bridge/blob/main/LICENSE">MIT License</a></div>
+</div></footer>
+<script src="assets/site.js"></script>
+</body>
+</html>

@@ -1,0 +1,100 @@
+{
+  "langs": [
+    "en"
+  ],
+  "engine": "elevenlabs",
+  "voices": {
+    "elevenlabs": {
+      "en": {
+        "voice": "Hank - Deep and Engaging Narrator",
+        "model": "Eleven v4"
+      }
+    }
+  },
+  "scenes": [
+    {
+      "id": "question",
+      "min": 8,
+      "tail": 0.9,
+      "chapter": {
+        "en": "The question"
+      },
+      "en": [
+        "Every second, your XPENG writes down what it does.",
+        "Speed, battery, tyres, pedals.",
+        "You own the car.",
+        "Where is the data?"
+      ]
+    },
+    {
+      "id": "right",
+      "min": 7,
+      "chapter": {
+        "en": "Your right"
+      },
+      "en": [
+        "In Europe, you can ask for it.",
+        "XPENG hands you up to thirty days, one row per second."
+      ]
+    },
+    {
+      "id": "home",
+      "min": 7,
+      "chapter": {
+        "en": "Bring it home"
+      },
+      "en": [
+        "xpeng-bridge puts it in your own database.",
+        "One small container, on your own machine."
+      ]
+    },
+    {
+      "id": "see",
+      "min": 10,
+      "tail": 1.4,
+      "chapter": {
+        "en": "See it"
+      },
+      "en": [
+        "Now a drive becomes a picture.",
+        "Every climb in power, every stop, every charge."
+      ]
+    },
+    {
+      "id": "live",
+      "min": 9,
+      "tail": 1.4,
+      "chapter": {
+        "en": "Go live"
+      },
+      "en": [
+        "Want more?",
+        "Share the car with a second account, and its live state reaches Home Assistant."
+      ]
+    },
+    {
+      "id": "safe",
+      "min": 7,
+      "tail": 1.0,
+      "chapter": {
+        "en": "Read only"
+      },
+      "en": [
+        "It only reads.",
+        "There is no command in the code, and a parked car is left alone."
+      ]
+    },
+    {
+      "id": "thanks",
+      "min": 9,
+      "tail": 2.6,
+      "chapter": {
+        "en": "Thanks"
+      },
+      "en": [
+        "It stands on the work of xpengtoolkit.",
+        "It is open source, unofficial, and yours to try."
+      ]
+    }
+  ]
+}

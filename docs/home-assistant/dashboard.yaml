@@ -1,0 +1,106 @@
+# An example dashboard for the live data, with Home Assistant's own cards only.
+# In Home Assistant: Settings > Dashboards > Add dashboard > New dashboard from
+# scratch, open it, then Edit > Raw configuration editor, and paste this file.
+# The entity ids are the ones Home Assistant gives to a new installation.
+title: XPENG
+views:
+  - title: Car
+    path: car
+    type: sections
+    max_columns: 3
+    sections:
+      - type: grid
+        cards:
+          - type: picture-entity
+            entity: image.xpeng_picture
+            show_name: false
+            show_state: false
+            grid_options: { columns: full }
+          - type: gauge
+            entity: sensor.xpeng_soc
+            name: Battery
+            needle: true
+            severity: { green: 30, yellow: 15, red: 0 }
+            grid_options: { columns: 6 }
+          - type: gauge
+            entity: sensor.xpeng_charge_power
+            name: Charge power
+            max: 300
+            needle: true
+            grid_options: { columns: 6 }
+          - type: tile
+            entity: sensor.xpeng_range
+            name: Range
+          - type: tile
+            entity: sensor.xpeng_odometer
+            name: Odometer
+          - type: tile
+            entity: binary_sensor.xpeng_unlocked
+            name: Lock
+          - type: tile
+            entity: sensor.xpeng_cabin_temp
+            name: Cabin
+      - type: grid
+        cards:
+          - type: heading
+            heading: Charge
+            icon: mdi:ev-station
+          - type: tile
+            entity: sensor.xpeng_charge_state
+            name: State
+          - type: tile
+            entity: binary_sensor.xpeng_plugged
+            name: Cable
+          - type: tile
+            entity: sensor.xpeng_charge_time_left
+            name: Time left
+          - type: tile
+            entity: sensor.xpeng_charge_limit
+            name: Limit
+          - type: history-graph
+            hours_to_show: 1
+            entities:
+              - entity: sensor.xpeng_charge_power
+                name: Power
+            grid_options: { columns: full }
+          - type: history-graph
+            hours_to_show: 1
+            entities:
+              - entity: sensor.xpeng_soc
+                name: Battery
+            grid_options: { columns: full }
+      - type: grid
+        cards:
+          - type: heading
+            heading: Tyres
+            icon: mdi:car-tire-alert
+          - type: tile
+            entity: sensor.xpeng_tyre_fl
+            name: Front left
+          - type: tile
+            entity: sensor.xpeng_tyre_fr
+            name: Front right
+          - type: tile
+            entity: sensor.xpeng_tyre_rl
+            name: Rear left
+          - type: tile
+            entity: sensor.xpeng_tyre_rr
+            name: Rear right
+          - type: heading
+            heading: Doors and windows
+            icon: mdi:car-door
+          - type: entities
+            grid_options: { columns: full }
+            entities:
+              - entity: binary_sensor.xpeng_door_fl
+                name: Driver door
+              - entity: binary_sensor.xpeng_door_fr
+                name: Passenger door
+              - entity: binary_sensor.xpeng_trunk
+                name: Boot
+              - entity: binary_sensor.xpeng_window_fl
+                name: Driver window
+              - entity: binary_sensor.xpeng_climate
+                name: Climate
+              - entity: update.xpeng_software
+                name: Software
