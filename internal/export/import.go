@@ -45,13 +45,15 @@ type Summary struct {
 	Points int       `json:"points"`
 	// Missing lists the columns the export does not have.
 	Missing []string `json:"missing,omitempty"`
+	// Unusable lists those that are there without one usable value.
+	Unusable []string `json:"unusable,omitempty"`
 }
 
 // Import adds the data to the VictoriaMetrics server at base. What is already
 // there is not written again. The data can be used only once.
 func Import(ctx context.Context, base string, d *Data) (Summary, error) {
 	vm := database{url: strings.TrimRight(base, "/"), client: &http.Client{Timeout: time.Minute}}
-	sum := Summary{Missing: d.Missing()}
+	sum := Summary{Missing: d.Missing(), Unusable: d.Unusable()}
 	for i, v := range d.values[odometer] {
 		if !known(v) {
 			continue
@@ -66,7 +68,10 @@ func Import(ctx context.Context, base string, d *Data) (Summary, error) {
 	}
 	if sum.From.IsZero() {
 		if len(d.times) > 0 && !d.found[odometer] {
-			return sum, fmt.Errorf("the export has no column %s, which this program needs. Add the whole ZIP, not one of its files. If you did, your car names it differently: please open an issue with the names of its columns, never the file", columns[odometer].name)
+			return sum, fmt.Errorf("the export has no column %s, which this program needs. Add the whole ZIP, not one of its files. If you did, your car names it differently: please check its compatibility and open an issue with the report", columns[odometer].name)
+		}
+		if len(d.times) > 0 {
+			return sum, fmt.Errorf("the column %s, which this program needs, has no usable value: please check the compatibility and open an issue with the report", columns[odometer].name)
 		}
 		return sum, ErrNotExport
 	}

@@ -300,6 +300,9 @@ func run(ctx context.Context, c config) error {
 	if c.VMURL != "" {
 		pages.Import = func(ctx context.Context, d *export.Data) (export.Summary, error) {
 			sum, err := export.Import(ctx, c.VMURL, d)
+			if len(sum.Unusable) > 0 {
+				slog.Warn("columns without a usable value in the export", "columns", sum.Unusable)
+			}
 			if len(sum.Missing) > 0 {
 				slog.Warn("columns not found in the export", "missing", sum.Missing)
 			}

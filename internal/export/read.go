@@ -56,7 +56,7 @@ var columns = [quantities]column{
 	odometer:    {"cdcu_totalodometer", "ODOMETER", 1, 1e6},
 	soc:         {"ldcu_bms_soc_disp", "SOC", 0.5, 100},
 	current:     {"bms_battcurr", "HV_A", -700, 700},
-	voltage:     {"bms_battvolt", "HV_V", 300, 800},
+	voltage:     {"bms_battvolt", "HV_V", 300, 1000},
 	hottest:     {"bms_batttempmax_gb", "HV_T_MAX", -30, 70},
 	coldest:     {"bms_batttempmin_gb", "HV_T_MIN", -30, 70},
 	chargePower: {"ldcu_chrgpwr", "CHARGE_POWER", 0.1, 400},
@@ -92,9 +92,11 @@ type Data struct {
 var ErrNotExport = errors.New("this is not an export from XPENG")
 
 // Add reads one file: the ZIP, or one of the CSV files it holds.
-func (d *Data) Add(name string, r io.Reader) error {
+func (d *Data) Add(name string, r io.Reader) error { return eachCSV(name, r, d.addCSV) }
+
+func eachCSV(name string, r io.Reader, read func(io.Reader) error) error {
 	if !strings.HasSuffix(strings.ToLower(name), ".zip") {
-		return d.addCSV(r)
+		return read(r)
 	}
 	b, err := io.ReadAll(io.LimitReader(r, maxZIP+1))
 	if err != nil {
@@ -118,7 +120,7 @@ func (d *Data) Add(name string, r io.Reader) error {
 		if err != nil {
 			return err
 		}
-		err = d.addCSV(c)
+		err = read(c)
 		c.Close()
 		if err != nil {
 			return err
@@ -174,9 +176,9 @@ func (d *Data) addCSV(r io.Reader) error {
 		if err != nil {
 			return fmt.Errorf("%w: %w", ErrNotExport, err)
 		}
-		at, err := strconv.ParseInt(record[clock], 10, 64)
-		if err != nil || at < 1e9 || at > 1e10 {
-			return fmt.Errorf("%w: a time is not in seconds", ErrNotExport)
+		at, ok := seconds(record[clock])
+		if !ok {
+			return fmt.Errorf("%w: a time is not in seconds, it looks like %q", ErrNotExport, shape(record[clock]))
 		}
 		i, ok := d.index[at]
 		if !ok {
@@ -203,6 +205,22 @@ func (d *Data) addCSV(r io.Reader) error {
 			}
 		}
 	}
+}
+
+func seconds(s string) (at int64, ok bool) {
+	at, err := strconv.ParseInt(s, 10, 64)
+	return at, err == nil && at >= 1e9 && at <= 1e10
+}
+
+// Unusable lists the columns that are there without one usable value.
+func (d *Data) Unusable() (names []string) {
+	for q, found := range d.found {
+		// Without a charge, its power is always zero
+		if found && quantity(q) != chargePower && !slices.ContainsFunc(d.values[q], known) {
+			names = append(names, columns[q].name)
+		}
+	}
+	return names
 }
 
 // Missing lists the columns that no file had. Another model of car may name them

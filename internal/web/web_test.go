@@ -289,14 +289,14 @@ func TestPageTexts(t *testing.T) {
 		t.Fatal(err)
 	}
 	var js []byte
-	for _, name := range []string{"page.js", "import.js", "setup.js"} {
+	for _, name := range []string{"page.js", "import.js", "history.js", "setup.js"} {
 		b, err := files.ReadFile(name)
 		if err != nil {
 			t.Fatal(err)
 		}
 		js = append(js, b...)
 	}
-	asked := regexp.MustCompile(`'((?:import|setup|download)_\w+)'|\bt\('(\w+)'`).FindAllStringSubmatch(string(js), -1)
+	asked := regexp.MustCompile(`'((?:import|check|setup|download|auto)_\w+)'|\bt\('(\w+)'`).FindAllStringSubmatch(string(js), -1)
 	if len(asked) < 10 {
 		t.Fatalf("only %d texts found in the script", len(asked))
 	}
@@ -341,11 +341,17 @@ func TestImport(t *testing.T) {
 		return w
 	}
 	const file = "timer,cdcu_totalodometer\n1795999980,33000\n"
-	if w := call("GET", "/import", "page-password", ""); w.Code != 200 || !strings.Contains(w.Body.String(), "VM_URL") || strings.Contains(w.Body.String(), "<script") {
+	if w := call("GET", "/import", "page-password", ""); w.Code != 200 || !strings.Contains(w.Body.String(), "VM_URL") || strings.Contains(w.Body.String(), `id="add"`) || strings.Contains(w.Body.String(), "history.js") {
 		t.Fatalf("page without a database: %d %s", w.Code, w.Body)
 	}
 	if w := call("POST", "/api/import", "page-password", file); w.Code != 404 {
 		t.Fatalf("import without a database: %d", w.Code)
+	}
+	if w := call("POST", "/api/check", "page-password", file); w.Code != 200 || !strings.Contains(w.Body.String(), `"working":1`) || strings.Contains(w.Body.String(), "33000") {
+		t.Fatalf("check without a database: %d %s", w.Code, w.Body)
+	}
+	if w := call("POST", "/api/check", "wrong", file); w.Code != 401 {
+		t.Fatal("a check works without the password")
 	}
 	imports := 0
 	s.Import = func(context.Context, *export.Data) (export.Summary, error) {
@@ -424,7 +430,7 @@ func TestExportsAlone(t *testing.T) {
 	if w := call("GET", "/"); w.Code != 303 || w.Header().Get("Location") != "/import" {
 		t.Errorf("first page: %d", w.Code)
 	}
-	if w := call("GET", "/import"); w.Code != 200 || strings.Contains(w.Body.String(), `href="/"`) || strings.Contains(w.Body.String(), texts.Page["share_how"]) {
+	if w := call("GET", "/import"); w.Code != 200 || strings.Contains(w.Body.String(), `href="/"`) || strings.Contains(w.Body.String(), "<summary>"+texts.Page["share_how"]) {
 		t.Errorf("import page: %d %s", w.Code, w.Body)
 	}
 	for _, path := range []string{"GET /data", "GET /api/fields", "GET /api/status", "POST /api/start", "POST /api/finish", "POST /api/ask-full"} {
