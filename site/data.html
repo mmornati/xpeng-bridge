@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>What data xpeng-bridge gives you</title>
+<meta name="description" content="Every value of the XPENG export and of the live data, with its unit, its name in the database and its entity in Home Assistant.">
+<meta property="og:title" content="What data xpeng-bridge gives you">
+<meta property="og:description" content="Every value of the XPENG export and of the live data, with its unit, its name in the database and its entity in Home Assistant.">
+<meta property="og:url" content="https://mmornati.github.io/xpeng-bridge/data.html">
+<meta property="og:image" content="https://mmornati.github.io/xpeng-bridge/images/grafana-one-drive.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/site.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to the content</a>
+<header class="top"><div class="in"><a class="brand" href="index.html"><svg viewBox="30 70 910 330" aria-hidden="true"><path d="M46 300C42 246 66 214 122 202L250 180C322 118 400 88 510 86C620 85 702 116 776 176L868 196C912 206 926 240 924 298C923 322 912 332 890 334L72 334C54 334 48 322 46 300Z" fill="#1fd6a0"/><path d="M284 182C346 132 414 110 494 108L494 184ZM510 108C596 108 662 130 724 176L712 184L510 184Z" fill="#0a1020"/><g fill="#0a1020" stroke="#1fd6a0" stroke-width="22"><circle cx="218" cy="318" r="58"/><circle cx="748" cy="318" r="58"/></g></svg>xpeng-bridge</a><nav aria-label="Pages"><a href="index.html">Home</a><a href="start.html">Get started</a><a href="flows.html">Data flows</a><a href="data.html" aria-current="page">What data</a><a href="dashboards.html">Dashboards</a><a href="live.html">Live data</a><a href="credits.html">Credits</a></nav></div></header>
+<main id="main">
+<section class="band"><div class="in stack">
+<h1>Know what you get, before you install</h1>
+<p class="lead">The export knows how you drove, second by second. The live data knows how the car is right now. Only the live data knows where it is.</p>
+<div class="row pick" style="align-items:center"><div class="row"><button type="button" data-source="all">All</button><button type="button" data-source="export">In the export</button><button type="button" data-source="live">In the live data</button></div>
+<input id="find" type="search" placeholder="Find: tyre, SOC, door" aria-label="Find a value" style="min-height:48px;flex:1 1 220px;max-width:340px;padding:0 16px;border-radius:10px;border:2px solid var(--edge);background:var(--panel);color:#fff;font:16px Inter,sans-serif"></div>
+<p class="quiet" id="count" role="status"></p>
+<div class="wrap"><table class="cards"><thead><tr><th>Data</th><th>Unit</th><th>Export</th><th>Live data</th><th>In the database</th><th>In Home Assistant</th></tr></thead><tbody id="rows"></tbody></table></div>
+</div></section>
+<section class="band lift"><div class="in two even top-align">
+<div class="stack"><h2>How often</h2><ul class="plain"><li><strong>Export:</strong> one row per second while the car is awake, up to 30 days back.</li><li><strong>Live, from XPENG's servers:</strong> every 5 minutes. It gives the battery, range, odometer, lock and boot.</li><li><strong>Live, from the car itself:</strong> position, speed, charge power, doors, windows and tyres, only if you allow it. <a href="live.html#asking">What is asked of the car</a>.</li></ul></div>
+<div class="stack"><h2>Reading the database</h2><p>Values are kept as <code>xpeng_log_value{param="SOC"}</code> or <code>wican_log_value{param="SOC"}</code>. In the export, speed, odometer and everything about the battery itself use the second name, the one of a <a href="https://github.com/meatpiHQ/wican-fw">WiCAN</a> dongle, because they are the same quantities at the same pace. The rest, and all the live data, use the first.</p><p>What comes from an export has the label <code>source="xpeng_export"</code>. XPENG rounds the battery level to one percent there: between two changes, it is worked out from the battery current.</p></div>
+</div></section>
+<section class="band"><div class="in stack"><div class="note"><p><strong>The live data holds the car's position.</strong> Whoever can read your database can see where the car has been. Keep it on a network you trust.</p></div></div></section>
+</main>
+<footer><div class="in">
+<p><strong>Unofficial.</strong> This project is not affiliated with, endorsed by or supported by XPENG. The live data relies on a private API that can change or close at any time, and XPENG could restrict an account that uses it. Check the terms that apply to you, and use it at your own risk.</p>
+<p>Every picture and every number of a drive on this site comes from an <a href="https://github.com/mmornati/xpeng-bridge/blob/main/docs/demo/make_export.py">invented car</a>.</p>
+<div class="row"><a href="https://github.com/mmornati/xpeng-bridge">Code on GitHub</a><a href="https://github.com/xpengtoolkit/xpengtoolkit">xpengtoolkit</a><a href="https://github.com/mmornati/xpeng-bridge/issues">Questions and issues</a><a href="https://github.com/mmornati/xpeng-bridge/blob/main/LICENSE">MIT License</a></div>
+</div></footer>
+<script src="assets/site.js"></script>
+<script src="assets/data-table.js"></script>
+</body>
+</html>

@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Live data from your XPENG</title>
+<meta name="description" content="What the live data of xpeng-bridge needs: a second account, the certificate of the app, and what is asked of a parked car.">
+<meta property="og:title" content="Live data from your XPENG">
+<meta property="og:description" content="What the live data of xpeng-bridge needs: a second account, the certificate of the app, and what is asked of a parked car.">
+<meta property="og:url" content="https://mmornati.github.io/xpeng-bridge/live.html">
+<meta property="og:image" content="https://mmornati.github.io/xpeng-bridge/images/grafana-one-drive.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/site.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to the content</a>
+<header class="top"><div class="in"><a class="brand" href="index.html"><svg viewBox="30 70 910 330" aria-hidden="true"><path d="M46 300C42 246 66 214 122 202L250 180C322 118 400 88 510 86C620 85 702 116 776 176L868 196C912 206 926 240 924 298C923 322 912 332 890 334L72 334C54 334 48 322 46 300Z" fill="#1fd6a0"/><path d="M284 182C346 132 414 110 494 108L494 184ZM510 108C596 108 662 130 724 176L712 184L510 184Z" fill="#0a1020"/><g fill="#0a1020" stroke="#1fd6a0" stroke-width="22"><circle cx="218" cy="318" r="58"/><circle cx="748" cy="318" r="58"/></g></svg>xpeng-bridge</a><nav aria-label="Pages"><a href="index.html">Home</a><a href="start.html">Get started</a><a href="flows.html">Data flows</a><a href="data.html">What data</a><a href="dashboards.html">Dashboards</a><a href="live.html" aria-current="page">Live data</a><a href="credits.html">Credits</a></nav></div></header>
+<main id="main">
+<section class="band"><div class="in stack"><h1>The car, right now</h1>
+<p class="lead">Battery, charge, position, doors, tyres and climate, in Home Assistant and in your database. It takes more work than the exports, so start with those.</p>
+<div class="note"><p><strong>Before you start.</strong> This part uses a private API that XPENG does not offer to the public. It can stop at any time, and XPENG could restrict an account that uses it. The exports do not have this problem: they are your right.</p></div></div></section>
+<section class="band lift"><div class="in"><h2 style="margin-bottom:clamp(28px,4vw,48px)">What you need</h2><ol class="steps">
+<li><div><h3>A second XPENG account</h3></div><p>Create it, then share the car with it from your main account. XPENG allows one session per account, so using your own would sign your phone out. Do not leave the second account signed in to the app.</p></li>
+<li><div><h3>The certificate of the app</h3></div><div class="stack"><p>XPENG's servers refuse any program that does not show the client certificate of the official app. It identifies the app, not you, and it is the same for everyone.</p><p>It belongs to XPENG, so this project does not provide it. xpengtoolkit explains <a href="https://github.com/xpengtoolkit/xpengtoolkit/blob/HEAD/custom_components/xpeng/certs/README.md">how to take it from your own copy of the app</a>. <strong>Never publish it, and never put it in an issue.</strong></p></div></li>
+<li><div><h3>An MQTT broker, for Home Assistant</h3></div><p>The one Home Assistant already uses. Without Home Assistant, you do not need it.</p></li>
+</ol></div></section>
+<section class="band"><div class="in two even top-align">
+<div class="stack"><h2>The first login</h2><ul class="plain"><li>On the setup page, turn on “Live data”, choose the three files of the certificate and press “Test”. This uses no account.</li><li>Type the email and the password of the second account, and save.</li><li>On <code>http://localhost:8090</code>, log in. XPENG usually asks for a captcha. You solve it there: the program never answers one.</li></ul><p class="quiet">This path, from the setup page to the first login, has not been tried yet with a real account. The login itself has. Tell us in an <a href="https://github.com/mmornati/xpeng-bridge/issues">issue</a> how it went.</p></div>
+<div class="stack"><h2>When the session ends</h2><p>The program renews its session by itself. If XPENG ends it, the program logs in again once. If XPENG then wants a captcha, it stops, and “Login required” turns on in Home Assistant.</p><p><strong>Never run two copies</strong> with the same account, because each one ends the other's session. <strong>Never delete the <code>data</code> volume:</strong> a new one looks like a new phone to XPENG.</p></div>
+</div></section>
+<section class="band green" id="asking"><div class="in stack"><h2>A parked car is left alone</h2><p class="lead" style="color:inherit">A request can wake a sleeping car, and that uses its 12 V battery. So by default the program asks the car nothing: it only reads XPENG's servers. You decide if it may do more.</p></div></section>
+<section class="band lift"><div class="in"><div class="wrap"><table class="cards"><thead><tr><th><code>CAR_MQTT</code></th><th>What the program sends to the car</th></tr></thead><tbody>
+<tr><td>off, the default</td><td data-l="Sends">nothing, and it does not listen to the car</td></tr>
+<tr><td>listen</td><td data-l="Sends">nothing, but it receives what the car sends</td></tr>
+<tr><td>query</td><td data-l="Sends">light questions, which XPENG's servers nearly always answer without the car</td></tr>
+<tr><td>follow</td><td data-l="Sends">a full request every 30 seconds while driving and every 5 minutes while charging, then one when the car is locked after a drive</td></tr></tbody></table></div>
+<p style="margin-top:24px"><code>follow</code> first needs proof that the car is awake, so the first minutes of a drive can be missing. It sends at most 1200 full requests a day, and Home Assistant shows the count.</p></div></section>
+<section class="band"><div class="in stack"><h2>Your secrets stay with you</h2><ul class="plain"><li>The account, the session and the certificate stay in the container. Home Assistant only receives values.</li><li>The settings are kept in the <code>data</code> volume and are not encrypted: whoever can read that volume can read them.</li><li>The container has a read-only file system, no Linux capability and no shell.</li><li>Before you ask for help, run <code>docker compose exec xpeng-bridge /xpeng-bridge fields</code>: it hides the position, the VIN and the account.</li></ul></div></section>
+</main>
+<footer><div class="in">
+<p><strong>Unofficial.</strong> This project is not affiliated with, endorsed by or supported by XPENG. The live data relies on a private API that can change or close at any time, and XPENG could restrict an account that uses it. Check the terms that apply to you, and use it at your own risk.</p>
+<p>Every picture and every number of a drive on this site comes from an <a href="https://github.com/mmornati/xpeng-bridge/blob/main/docs/demo/make_export.py">invented car</a>.</p>
+<div class="row"><a href="https://github.com/mmornati/xpeng-bridge">Code on GitHub</a><a href="https://github.com/xpengtoolkit/xpengtoolkit">xpengtoolkit</a><a href="https://github.com/mmornati/xpeng-bridge/issues">Questions and issues</a><a href="https://github.com/mmornati/xpeng-bridge/blob/main/LICENSE">MIT License</a></div>
+</div></footer>
+<script src="assets/site.js"></script>
+</body>
+</html>

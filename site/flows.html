@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How the data flows in xpeng-bridge</title>
+<meta name="description" content="The path of your XPENG's data for each setup: with or without Home Assistant, with one or two accounts, the history or the live car.">
+<meta property="og:title" content="How the data flows in xpeng-bridge">
+<meta property="og:description" content="The path of your XPENG's data for each setup: with or without Home Assistant, with one or two accounts, the history or the live car.">
+<meta property="og:url" content="https://mmornati.github.io/xpeng-bridge/flows.html">
+<meta property="og:image" content="https://mmornati.github.io/xpeng-bridge/images/grafana-one-drive.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/site.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to the content</a>
+<header class="top"><div class="in"><a class="brand" href="index.html"><svg viewBox="30 70 910 330" aria-hidden="true"><path d="M46 300C42 246 66 214 122 202L250 180C322 118 400 88 510 86C620 85 702 116 776 176L868 196C912 206 926 240 924 298C923 322 912 332 890 334L72 334C54 334 48 322 46 300Z" fill="#1fd6a0"/><path d="M284 182C346 132 414 110 494 108L494 184ZM510 108C596 108 662 130 724 176L712 184L510 184Z" fill="#0a1020"/><g fill="#0a1020" stroke="#1fd6a0" stroke-width="22"><circle cx="218" cy="318" r="58"/><circle cx="748" cy="318" r="58"/></g></svg>xpeng-bridge</a><nav aria-label="Pages"><a href="index.html">Home</a><a href="start.html">Get started</a><a href="flows.html" aria-current="page">Data flows</a><a href="data.html">What data</a><a href="dashboards.html">Dashboards</a><a href="live.html">Live data</a><a href="credits.html">Credits</a></nav></div></header>
+<main id="main">
+<section class="band"><div class="in stack">
+<h1>Follow the data</h1>
+<p class="lead">Two ways in: the export is the past, the live data is the present. Each works without the other. Turn the parts on and off, as on the setup page.</p>
+<div class="switches">
+<label class="sw"><input type="checkbox" id="f-export" checked>Exports and history</label>
+<label class="sw"><input type="checkbox" id="f-live">Live data, with a second account</label>
+<label class="sw"><input type="checkbox" id="f-ha">Home Assistant</label></div>
+<div><svg id="flow" role="img" viewBox="0 0 1160 520" font-family="Inter,system-ui,sans-serif"></svg></div>
+<div class="answer" aria-live="polite"><h3 id="say-title">The history only</h3><p id="say-text"></p><p class="quiet" id="say-need" style="margin-top:12px"></p></div>
+</div></section>
+<section class="band lift"><div class="in"><h2>The five setups</h2><div class="wrap" style="margin-top:24px"><table class="cards">
+<thead><tr><th>I want</th><th>Accounts</th><th>Certificate</th><th>Turn on</th><th>You get</th></tr></thead><tbody>
+<tr><td>The history only</td><td data-l="Accounts">1, yours</td><td data-l="Certificate">no</td><td data-l="Turn on">Exports and history</td><td data-l="You get">Grafana and CSV, second by second</td></tr>
+<tr><td>The history, and a reminder in Home Assistant</td><td data-l="Accounts">1, yours</td><td data-l="Certificate">no</td><td data-l="Turn on">Exports and history, Home Assistant</td><td data-l="You get">the same, plus the date of the last automatic export and a sensor that says when it needs a new login</td></tr>
+<tr><td>The live car in Home Assistant</td><td data-l="Accounts">2</td><td data-l="Certificate">yes</td><td data-l="Turn on">Live data, Home Assistant</td><td data-l="You get">the entities of the car, no database needed</td></tr>
+<tr><td>The live car, without Home Assistant</td><td data-l="Accounts">2</td><td data-l="Certificate">yes</td><td data-l="Turn on">Live data, Exports and history</td><td data-l="You get">the main live values in Grafana and CSV, and all of them on a page</td></tr>
+<tr><td>Everything</td><td data-l="Accounts">2</td><td data-l="Certificate">yes</td><td data-l="Turn on">all three</td><td data-l="You get">the history from both ways in, and the entities</td></tr>
+</tbody></table></div></div></section>
+<section class="band"><div class="in two even top-align">
+<div class="stack"><h2>Why two accounts</h2><p>XPENG allows one session per account. If the program used yours, your phone would be signed out. You share the car with a second account from the XPENG app, and the program uses that one. The export is different: it is asked for on XPENG's website, with your main account.</p></div>
+<div class="stack"><h2>Why a database</h2><p>Home Assistant dates a value when it arrives, so it cannot receive last month's drives. VictoriaMetrics can: the export goes there with its real times, and Grafana reads it. If the live car in Home Assistant is all you want, leave the database out.</p></div>
+</div></section>
+</main>
+<footer><div class="in">
+<p><strong>Unofficial.</strong> This project is not affiliated with, endorsed by or supported by XPENG. The live data relies on a private API that can change or close at any time, and XPENG could restrict an account that uses it. Check the terms that apply to you, and use it at your own risk.</p>
+<p>Every picture and every number of a drive on this site comes from an <a href="https://github.com/mmornati/xpeng-bridge/blob/main/docs/demo/make_export.py">invented car</a>.</p>
+<div class="row"><a href="https://github.com/mmornati/xpeng-bridge">Code on GitHub</a><a href="https://github.com/xpengtoolkit/xpengtoolkit">xpengtoolkit</a><a href="https://github.com/mmornati/xpeng-bridge/issues">Questions and issues</a><a href="https://github.com/mmornati/xpeng-bridge/blob/main/LICENSE">MIT License</a></div>
+</div></footer>
+<script src="assets/site.js"></script>
+<script src="assets/flow.js"></script>
+</body>
+</html>

@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Credits of xpeng-bridge</title>
+<meta name="description" content="xpeng-bridge stands on xpengtoolkit, and on VictoriaMetrics, Grafana, WiCAN and Home Assistant.">
+<meta property="og:title" content="Credits of xpeng-bridge">
+<meta property="og:description" content="xpeng-bridge stands on xpengtoolkit, and on VictoriaMetrics, Grafana, WiCAN and Home Assistant.">
+<meta property="og:url" content="https://mmornati.github.io/xpeng-bridge/credits.html">
+<meta property="og:image" content="https://mmornati.github.io/xpeng-bridge/images/grafana-one-drive.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/site.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to the content</a>
+<header class="top"><div class="in"><a class="brand" href="index.html"><svg viewBox="30 70 910 330" aria-hidden="true"><path d="M46 300C42 246 66 214 122 202L250 180C322 118 400 88 510 86C620 85 702 116 776 176L868 196C912 206 926 240 924 298C923 322 912 332 890 334L72 334C54 334 48 322 46 300Z" fill="#1fd6a0"/><path d="M284 182C346 132 414 110 494 108L494 184ZM510 108C596 108 662 130 724 176L712 184L510 184Z" fill="#0a1020"/><g fill="#0a1020" stroke="#1fd6a0" stroke-width="22"><circle cx="218" cy="318" r="58"/><circle cx="748" cy="318" r="58"/></g></svg>xpeng-bridge</a><nav aria-label="Pages"><a href="index.html">Home</a><a href="start.html">Get started</a><a href="flows.html">Data flows</a><a href="data.html">What data</a><a href="dashboards.html">Dashboards</a><a href="live.html">Live data</a><a href="credits.html" aria-current="page">Credits</a></nav></div></header>
+<main id="main">
+<section class="band"><div class="in stack"><h1 class="big" style="font-size:clamp(38px,9vw,120px)">xpengtoolkit</h1>
+<p class="lead">This project exists because of it. Its authors worked out the protocol, the signatures, the login and the meaning of most values. The protocol code here is a port of theirs, under the MIT License, and many of the translations come from them too.</p>
+<div class="row"><a class="btn" href="https://github.com/xpengtoolkit/xpengtoolkit">xpengtoolkit on GitHub</a><a class="btn line" href="https://github.com/mmornati/xpeng-bridge/blob/main/NOTICE">The notice</a></div></div></section>
+<section class="band lift"><div class="in two even top-align">
+<div class="stack"><h2>Use xpengtoolkit if</h2><ul class="plain"><li>you want to control the car from Home Assistant;</li><li>you want an integration that lives inside Home Assistant;</li><li>you want it to renew its session without you.</li></ul></div>
+<div class="stack"><h2>Use xpeng-bridge if</h2><ul class="plain"><li>you want your past drives from XPENG's export, with or without Home Assistant;</li><li>you want a program that has no command in its code;</li><li>you want the account and the certificate kept out of Home Assistant.</li></ul></div>
+</div></section>
+<section class="band"><div class="in"><h2>Also part of this</h2><div class="wrap" style="margin-top:22px"><table class="cards"><thead><tr><th>Project</th><th>What it does here</th></tr></thead><tbody>
+<tr><td><a href="https://victoriametrics.com/">VictoriaMetrics</a></td><td data-l="Here">keeps the history, second by second, for as long as you want</td></tr>
+<tr><td><a href="https://grafana.com/">Grafana</a></td><td data-l="Here">draws the three dashboards</td></tr>
+<tr><td><a href="https://www.home-assistant.io/">Home Assistant</a></td><td data-l="Here">receives the live car, over MQTT</td></tr>
+<tr><td><a href="https://github.com/meatpiHQ/wican-fw">WiCAN</a></td><td data-l="Here">the dongle whose names the battery data follows</td></tr>
+<tr><td><a href="https://github.com/mmornati/canvas-video-skill">canvas-video-skill</a></td><td data-l="Here">the player of the one-minute tour, drawn on a canvas</td></tr>
+<tr><td><a href="https://elevenlabs.io">elevenlabs.io</a></td><td data-l="Here">the voice of the tour</td></tr>
+<tr><td>Inter, Sora, JetBrains Mono</td><td data-l="Here">the typefaces, under the SIL Open Font License</td></tr></tbody></table></div></div></section>
+<section class="band lift"><div class="in stack"><h2>Help it work with your car</h2><p>Only a European G6 has been tried. If you drive another model, choose your export on the import page and press “Check the compatibility”. Without any setting, open the setup page with the code from the logs: the link to the check is at its bottom. It adds nothing, and writes a report without VIN, date, position, mileage or speed.</p><div class="row"><a class="btn" href="https://github.com/mmornati/xpeng-bridge/issues/new">Send a report</a><a class="btn line" href="https://github.com/mmornati/xpeng-bridge">Read the code</a></div></div></section>
+</main>
+<footer><div class="in">
+<p><strong>Unofficial.</strong> This project is not affiliated with, endorsed by or supported by XPENG. The live data relies on a private API that can change or close at any time, and XPENG could restrict an account that uses it. Check the terms that apply to you, and use it at your own risk.</p>
+<p>Every picture and every number of a drive on this site comes from an <a href="https://github.com/mmornati/xpeng-bridge/blob/main/docs/demo/make_export.py">invented car</a>.</p>
+<div class="row"><a href="https://github.com/mmornati/xpeng-bridge">Code on GitHub</a><a href="https://github.com/xpengtoolkit/xpengtoolkit">xpengtoolkit</a><a href="https://github.com/mmornati/xpeng-bridge/issues">Questions and issues</a><a href="https://github.com/mmornati/xpeng-bridge/blob/main/LICENSE">MIT License</a></div>
+</div></footer>
+<script src="assets/site.js"></script>
+</body>
+</html>

@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Get started with xpeng-bridge</title>
+<meta name="description" content="Install xpeng-bridge with Docker Compose, ask XPENG for your car's export and add it to your own history.">
+<meta property="og:title" content="Get started with xpeng-bridge">
+<meta property="og:description" content="Install xpeng-bridge with Docker Compose, ask XPENG for your car's export and add it to your own history.">
+<meta property="og:url" content="https://mmornati.github.io/xpeng-bridge/start.html">
+<meta property="og:image" content="https://mmornati.github.io/xpeng-bridge/images/grafana-one-drive.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/site.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to the content</a>
+<header class="top"><div class="in"><a class="brand" href="index.html"><svg viewBox="30 70 910 330" aria-hidden="true"><path d="M46 300C42 246 66 214 122 202L250 180C322 118 400 88 510 86C620 85 702 116 776 176L868 196C912 206 926 240 924 298C923 322 912 332 890 334L72 334C54 334 48 322 46 300Z" fill="#1fd6a0"/><path d="M284 182C346 132 414 110 494 108L494 184ZM510 108C596 108 662 130 724 176L712 184L510 184Z" fill="#0a1020"/><g fill="#0a1020" stroke="#1fd6a0" stroke-width="22"><circle cx="218" cy="318" r="58"/><circle cx="748" cy="318" r="58"/></g></svg>xpeng-bridge</a><nav aria-label="Pages"><a href="index.html">Home</a><a href="start.html" aria-current="page">Get started</a><a href="flows.html">Data flows</a><a href="data.html">What data</a><a href="dashboards.html">Dashboards</a><a href="live.html">Live data</a><a href="credits.html">Credits</a></nav></div></header>
+<main id="main">
+<section class="band"><div class="in stack">
+<h1>From nothing to your first drive</h1>
+<p class="lead">You need Docker with Compose 2.24 or later, and the XPENG account of a car in Europe. This is the simplest setup: your past drives, with one account and no certificate.</p>
+</div></section>
+<section class="band lift"><div class="in"><ol class="steps">
+<li><div><h3>Start it</h3><p>In an empty folder. This starts the program, its database and Grafana. The last command shows a code: you need it in the next step.</p></div>
+<div class="code"><pre tabindex="0">curl -LO https://raw.githubusercontent.com/mmornati/xpeng-bridge/main/compose.yaml
+docker compose --profile grafana up -d
+docker compose logs xpeng-bridge</pre><button class="copy" type="button">Copy</button></div></li>
+<li><div><h3>Set it up in your browser</h3><p>Open <code>http://localhost:8090</code>. Any user name works, and the code is the password. Choose a password, keep “Exports and history” on, and save. The program starts again by itself.</p></div><figure><img class="shot" src="images/setup.png" width="1200" height="1988" alt="The setup page, with a switch for each part and a Test button" loading="lazy"></figure></li>
+<li><div class="stack"><h3>Ask XPENG for your export</h3><p>Sign in at <a href="https://www.xpeng.com/data-act/my-data">xpeng.com/data-act/my-data</a> with the owner's account. Choose the car, all the data and up to 30 days.</p><p>The file is ready after a few minutes, usually. The data stops the day before, and the link works for 7 days.</p></div>
+<div class="stack"><h3>No car at hand?</h3><p>This writes the export of an invented car, the one of the pictures on this site. Add it like a real one, in a separate installation.</p><div class="code"><pre tabindex="0">curl -LO https://raw.githubusercontent.com/mmornati/xpeng-bridge/main/docs/demo/make_export.py
+python3 make_export.py demo-export.zip</pre><button class="copy" type="button">Copy</button></div></div></li>
+<li><div><h3>Add it to your history</h3><p>On <code>http://localhost:8090/import</code>, choose the ZIP and press “Add to the history”. Add the same file twice if you like: what is already known is skipped.</p></div><figure><img class="shot" src="images/import.png" width="1200" height="1256" alt="The import page, after a month was added" loading="lazy"></figure></li>
+<li><div><h3>Look at your drives</h3><p>Open <code>http://localhost:3000</code> with the user <code>admin</code> and the password <code>admin</code>, and choose another password. The three dashboards are there.</p></div><figure><img class="shot" src="images/grafana-drives.png" width="1600" height="491" alt="The drives dashboard: distance, consumption, time, top speed and distance per day" loading="lazy"><figcaption>A month of drives: distance, consumption, driving time, top speed.</figcaption></figure></li>
+</ol></div></section>
+<section class="band"><div class="in two even top-align">
+<div class="stack"><h2>Then, if you want</h2><ul class="plain">
+<li><strong>Exports that come by themselves.</strong> The import page can ask XPENG for a new export every week. You sign in to XPENG's website yourself, because of its captcha, and paste one line.</li>
+<li><strong>The live car.</strong> It needs a second account and the certificate of the app: <a href="live.html">see how</a>.</li>
+<li><strong>Your own Grafana.</strong> Import the three dashboards in it: <a href="dashboards.html">see how</a>.</li></ul></div>
+<div class="stack"><h2>What has been tried</h2><ul class="plain">
+<li>A European G6: exports and live data checked on one car, with real drives and charges.</li>
+<li>Other models: nothing in the code is made for the G6 alone, but none has been tried. The import page can check your export and write a report for an <a href="https://github.com/mmornati/xpeng-bridge/issues/new">issue</a>.</li>
+<li>The first XPENG login right after the setup page: not tried yet with a real account. The login itself is.</li></ul></div>
+</div></section>
+<section class="band lift"><div class="in stack"><div class="note"><p><strong>Keep the pages at home.</strong> They only answer on the machine itself. To open them from another one, put <code>PAGE_ADDRESS=</code> and your server's LAN address in a file named <code>.env</code>, on a network you trust. Never open them to the internet.</p></div>
+<p>Every setting, and the rest of the manual, is in the <a href="https://github.com/mmornati/xpeng-bridge#readme">README</a>.</p></div></section>
+</main>
+<footer><div class="in">
+<p><strong>Unofficial.</strong> This project is not affiliated with, endorsed by or supported by XPENG. The live data relies on a private API that can change or close at any time, and XPENG could restrict an account that uses it. Check the terms that apply to you, and use it at your own risk.</p>
+<p>Every picture and every number of a drive on this site comes from an <a href="https://github.com/mmornati/xpeng-bridge/blob/main/docs/demo/make_export.py">invented car</a>.</p>
+<div class="row"><a href="https://github.com/mmornati/xpeng-bridge">Code on GitHub</a><a href="https://github.com/xpengtoolkit/xpengtoolkit">xpengtoolkit</a><a href="https://github.com/mmornati/xpeng-bridge/issues">Questions and issues</a><a href="https://github.com/mmornati/xpeng-bridge/blob/main/LICENSE">MIT License</a></div>
+</div></footer>
+<script src="assets/site.js"></script>
+</body>
+</html>

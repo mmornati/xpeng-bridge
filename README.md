@@ -8,6 +8,7 @@
 </p>
 
 <p align="center">
+<a href="https://mmornati.github.io/xpeng-bridge/"><b>Website and one-minute tour</b></a> ·
 <a href="#install">Install</a> ·
 <a href="#try-it-without-a-car">Try it without a car</a> ·
 <a href="#choose-your-setup">Choose your setup</a> ·
@@ -175,6 +176,14 @@ If that Grafana is not on the same machine, put `DATABASE_ADDRESS=` and your ser
 LAN address in `.env`, then use `http://<that address>:8428`. The database has no
 password, and with live data it holds the car's position: do this only on a network you
 trust.
+
+### A dashboard for Home Assistant
+
+[`docs/home-assistant/dashboard.yaml`](docs/home-assistant/dashboard.yaml) is an example for the
+live data, made with Home Assistant's own cards: battery, charge, tyres, doors. Its first lines
+say how to add it.
+
+<img src="docs/images/home-assistant.png" alt="Home Assistant: the car, battery, charge power, tyres, doors and windows" width="100%">
 
 ### Home Assistant alone
 
