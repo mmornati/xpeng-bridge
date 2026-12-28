@@ -201,6 +201,13 @@ func TestMissingColumns(t *testing.T) {
 	if err != nil || len(sum.Missing) != int(quantities)-2 || !slices.Contains(sum.Missing, "ldcu_bms_soc_disp") || slices.Contains(sum.Missing, "esp_vehspd") {
 		t.Errorf("missing: %v %v", sum.Missing, err)
 	}
+	empty := &Data{}
+	if err := empty.Add("a.csv", strings.NewReader("timer,cdcu_totalodometer,bms_battvolt,ldcu_chrgpwr,ldcu_tpmsprfl\n1795999980,33000,1023,0,\n")); err != nil {
+		t.Fatal(err)
+	}
+	if sum, err := Import(t.Context(), db.URL, empty); err != nil || !slices.Equal(sum.Unusable, []string{"bms_battvolt", "ldcu_tpmsprfl"}) {
+		t.Errorf("unusable: %v %v", sum.Unusable, err)
+	}
 	other := &Data{}
 	if err := other.Add("a.csv", strings.NewReader("timer,odo\n1795999980,33000\n")); err != nil {
 		t.Fatal(err)

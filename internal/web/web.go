@@ -11,6 +11,7 @@ import (
 	"html/template"
 	"io"
 	"log/slog"
+	"mime/multipart"
 	"net/http"
 	"strings"
 	"sync"
@@ -23,7 +24,7 @@ import (
 	"github.com/mmornati/xpeng-bridge/internal/xpeng"
 )
 
-//go:embed page.html page.js style.css data.html import.html import.js setup.html setup.js
+//go:embed page.html page.js style.css data.html import.html import.js history.js setup.html setup.js
 var files embed.FS
 
 // The captcha vendor's scripts run in this page, so the page holds no secret
@@ -90,7 +91,7 @@ func same(a, b string) bool {
 // Handler returns the protected routes.
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
-	for path, name := range map[string]string{"GET /page.js": "page.js", "GET /style.css": "style.css", "GET /import.js": "import.js", "GET /setup.js": "setup.js"} {
+	for path, name := range map[string]string{"GET /page.js": "page.js", "GET /style.css": "style.css", "GET /import.js": "import.js", "GET /history.js": "history.js", "GET /setup.js": "setup.js"} {
 		mux.HandleFunc(path, func(w http.ResponseWriter, r *http.Request) { http.ServeFileFS(w, r, files, name) })
 	}
 	show := func(w http.ResponseWriter, page string, data any) {
@@ -140,6 +141,7 @@ func (s *Server) importRoutes(mux *http.ServeMux, show func(http.ResponseWriter,
 		}{s.Texts, s.Import != nil, s.Live, s.Setup != nil})
 	})
 	mux.HandleFunc("POST /api/import", s.addExport)
+	mux.HandleFunc("POST /api/check", s.checkExport)
 	mux.HandleFunc("GET /api/download", s.download)
 	mux.HandleFunc("GET /api/export", s.automatic(nil))
 	mux.HandleFunc("POST /api/export", s.automatic(func(r *http.Request, cookie string) error { return s.Portal.Connect(r.Context(), cookie) }))
@@ -198,39 +200,54 @@ func (s *Server) liveRoutes(mux *http.ServeMux, show func(http.ResponseWriter, s
 
 const maxUpload = 1 << 30 // the unpacked files of 30 days are about 175 MB
 
+// upload hands over the files that were sent. It says no while another one is read,
+// and answers itself when something is wrong. The caller calls done at the end.
+func (s *Server) upload(w http.ResponseWriter, r *http.Request, add func(name string, r io.Reader) error) (done func(), ok bool) {
+	done, ok = export.Begin()
+	if !ok {
+		reply(w, http.StatusConflict, map[string]string{"error": s.Texts.Page["import_busy"]})
+		return nil, false
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, maxUpload)
+	parts, err := r.MultipartReader()
+	for err == nil {
+		var part *multipart.Part
+		if part, err = parts.NextPart(); err == nil {
+			err = add(part.FileName(), part) // in memory only: the files carry the VIN
+		}
+	}
+	if err != io.EOF {
+		slog.Warn("export not read", "error", err)
+		reply(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		done()
+		return nil, false
+	}
+	return done, true
+}
+
+// checkExport reports how well an export suits the program. Nothing is kept.
+func (s *Server) checkExport(w http.ResponseWriter, r *http.Request) {
+	check := &export.Check{}
+	done, ok := s.upload(w, r, check.Add)
+	if !ok {
+		return
+	}
+	defer done()
+	reply(w, http.StatusOK, check.Result())
+}
+
 func (s *Server) addExport(w http.ResponseWriter, r *http.Request) {
 	refuse := func(code int, text string) { reply(w, code, map[string]string{"error": text}) }
 	if s.Import == nil {
 		refuse(http.StatusNotFound, s.Texts.Page["import_no_database"])
 		return
 	}
-	done, ok := export.Begin()
+	data := &export.Data{}
+	done, ok := s.upload(w, r, data.Add)
 	if !ok {
-		refuse(http.StatusConflict, s.Texts.Page["import_busy"])
 		return
 	}
 	defer done()
-	r.Body = http.MaxBytesReader(w, r.Body, maxUpload)
-	parts, err := r.MultipartReader()
-	if err != nil {
-		refuse(http.StatusBadRequest, "invalid request")
-		return
-	}
-	data := &export.Data{}
-	for {
-		part, err := parts.NextPart()
-		if err == io.EOF {
-			break
-		}
-		if err == nil {
-			err = data.Add(part.FileName(), part) // in memory only: the files carry the VIN
-		}
-		if err != nil {
-			slog.Warn("export not read", "error", err)
-			refuse(http.StatusBadRequest, err.Error())
-			return
-		}
-	}
 	sum, err := s.Import(r.Context(), data)
 	if err != nil {
 		slog.Warn("export not added", "error", err)
