@@ -131,6 +131,7 @@
     "last_export": "Siste eksport",
     "queries": "Forespørsler til bilen i dag",
     "last_query": "Siste forespørsel til bilen",
+    "car_seen": "Siste data fra bilen",
     "software": "Programvare",
     "picture": "Bilde av bilen",
     "message": "Siste XPENG-melding"

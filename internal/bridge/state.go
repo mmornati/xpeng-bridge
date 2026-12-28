@@ -144,6 +144,10 @@ func Discovery(id string, t i18n.Texts, live, exports bool) (string, []byte) {
 			"value_template": fmt.Sprintf("{{ value_json.%s | default(none) }}", d.key),
 		}
 	}
+	cmps["car_seen"] = map[string]any{
+		"p": "sensor", "name": t.Entities["car_seen"], "unique_id": "xpeng_" + id + "_car_seen", "device_class": "timestamp",
+		"state_topic": base + "/state", "value_template": "{{ value_json.car_seen | default(none) }}", "availability": alive,
+	}
 	for _, e := range entities {
 		cmps[e.key] = e.discovery(id, base+"/state", t, car)
 	}

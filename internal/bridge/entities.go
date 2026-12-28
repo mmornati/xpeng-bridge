@@ -15,11 +15,14 @@ const liveFor = 15 * time.Minute
 
 // entity is a Home Assistant entity made from one reading. off lists the raw
 // values that mean "off" for a binary sensor; for a sensor it is empty. live
-// marks what stops by itself while the car is silent: only its "off" lasts.
+// marks what stops by itself while the car is silent: only its "off" lasts, or
+// the raw value given by rest. decode replaces the usual reading of a number.
 type entity struct {
 	key, path, class, unit string
 	off                    []string
 	live                   bool
+	rest                   string
+	decode                 func(raw string) (float64, bool)
 }
 
 var closed = []string{"0"}
@@ -31,6 +34,9 @@ var entities = []entity{
 	{key: "charge_time_left", path: "charge.time_to_complete_charge_min", class: "duration", unit: "min", live: true},
 	{key: "charge_voltage", path: "interval.charge.voltage", class: "voltage", unit: "V", live: true},
 	{key: "charge_current", path: "interval.charge.electricity", class: "current", unit: "A", live: true},
+	{key: "charge_current_limit", path: "charge.electric_current_limit", class: "current", unit: "A", decode: slider},
+	{key: "battery_preheating", path: "charge.battery_keep_warm_status", class: "running", off: []string{"0"}, live: true},
+	{key: "gear", path: "drive.shift_state", live: true, rest: "4"},
 	{key: "charge_state", path: calcCharge},
 	{key: "plugged", path: calcPlugged, class: "plug", off: []string{"0"}},
 	{key: "unlocked", path: lockPath, class: "lock", off: []string{"1"}},
@@ -63,7 +69,11 @@ const lockPath = "door.driver_door_lock_st"
 
 func (e entity) value(r readings, t i18n.Texts, now time.Time) any {
 	v, ok := r[e.path]
-	lasts := e.unit == "" && v.Raw == "0"
+	rest := e.rest
+	if rest == "" {
+		rest = "0"
+	}
+	lasts := e.unit == "" && v.Raw == rest
 	if !ok || noReading(e.path, v.Raw) || v.Raw == "?" || e.live && !lasts && now.Sub(v.At) > liveFor {
 		return nil
 	}
@@ -83,11 +93,32 @@ func (e entity) value(r readings, t i18n.Texts, now time.Time) any {
 		}
 		return v.explain(t).Text
 	}
+	if e.decode != nil {
+		if f, ok := e.decode(v.Raw); ok {
+			return f
+		}
+		return nil
+	}
 	f, err := strconv.ParseFloat(v.Raw, 64)
 	if err != nil {
 		return nil
 	}
 	return math.Round(f*100) / 100
+}
+
+// carSeen is when the car itself last sent a value, to the minute so that Home
+// Assistant does not record one more state every five seconds.
+func (r readings) carSeen() any {
+	var last time.Time
+	for _, v := range r {
+		if v.Source == "car" && v.At.After(last) {
+			last = v.At
+		}
+	}
+	if last.IsZero() {
+		return nil
+	}
+	return last.Truncate(time.Minute).Format(time.RFC3339)
 }
 
 // values is what Home Assistant receives.
@@ -107,6 +138,7 @@ func (b *Bridge) values(now time.Time) map[string]any {
 	for _, e := range entities {
 		out[e.key] = e.value(b.readings, b.Texts, now)
 	}
+	out["car_seen"] = b.readings.carSeen()
 	return out
 }
 

@@ -79,7 +79,7 @@ func TestEveryEntityIsAnnounced(t *testing.T) {
 	if err := json.Unmarshal(p, &d); err != nil {
 		t.Fatal(err)
 	}
-	if want := len(sensors) + len(entities) + 10; len(d.Cmps) != want {
+	if want := len(sensors) + len(entities) + 11; len(d.Cmps) != want {
 		t.Fatalf("%d entities announced, want %d", len(d.Cmps), want)
 	}
 	for _, e := range entities {
@@ -153,4 +153,35 @@ func TestEveryLanguageNamesEverything(t *testing.T) {
 			}
 		}
 	}
+}
+
+func TestGearLimitPreheatingAndLastData(t *testing.T) {
+	b := &Bridge{Texts: french}
+	if got := b.values(time.Now())["car_seen"]; got != nil {
+		t.Errorf("car seen %v before any data", got)
+	}
+	send := func(gear, limit, warm float64) {
+		b.apply("car", map[string]any{"instant": map[string]any{
+			"drive":  map[string]any{"shift_state": gear},
+			"charge": map[string]any{"electric_current_limit": limit, "battery_keep_warm_status": warm}}})
+	}
+	check := func(at time.Time, want map[string]any) {
+		t.Helper()
+		got := b.values(at)
+		for key, w := range want {
+			if got[key] != w {
+				t.Errorf("%s = %v, want %v", key, got[key], w)
+			}
+		}
+	}
+	later := time.Now().Add(liveFor + time.Minute)
+	send(1, 27, 1)
+	seen := b.readings["drive.shift_state"].At.Truncate(time.Minute).Format(time.RFC3339)
+	check(time.Now(), map[string]any{"gear": "D", "charge_current_limit": 32.0, "battery_preheating": "ON", "car_seen": seen})
+	check(later, map[string]any{"gear": nil, "charge_current_limit": 32.0, "battery_preheating": nil, "car_seen": seen})
+	send(0, 0, 0)
+	check(time.Now(), map[string]any{"gear": "N", "charge_current_limit": nil, "battery_preheating": "OFF"})
+	check(later, map[string]any{"gear": nil})
+	send(4, 1, 0)
+	check(later, map[string]any{"gear": "P", "charge_current_limit": 6.0, "battery_preheating": "OFF"})
 }

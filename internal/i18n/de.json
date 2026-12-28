@@ -131,6 +131,7 @@
     "last_export": "Letzter Export",
     "queries": "Anfragen an das Auto heute",
     "last_query": "Letzte Anfrage an das Auto",
+    "car_seen": "Letzte Daten vom Auto",
     "software": "Software",
     "picture": "Bild des Autos",
     "message": "Letzte XPENG-Nachricht"
