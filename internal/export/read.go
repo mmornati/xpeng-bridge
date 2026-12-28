@@ -1,0 +1,209 @@
+// Package export reads the driving data XPENG hands out on request, under the
+// EU Data Act, and adds it to VictoriaMetrics.
+//
+// It is a ZIP of CSV files with one row per second while the car is awake, for
+// up to 30 days, without any position. The rows carry the VIN, which is not read.
+package export
+
+import (
+	"archive/zip"
+	"bytes"
+	"cmp"
+	"encoding/csv"
+	"errors"
+	"fmt"
+	"io"
+	"math"
+	"slices"
+	"strconv"
+	"strings"
+)
+
+type quantity int
+
+const (
+	speed quantity = iota
+	odometer
+	soc
+	current
+	voltage
+	hottest
+	coldest
+	chargePower
+	accelLong
+	accelLat
+	steering
+	pedal
+	brake
+	torque
+	tyreFL
+	tyreFR
+	tyreRL
+	tyreRR
+	quantities
+)
+
+// A column of the export. 255, 1023, 1638.3 and the like stand for "not known
+// yet" when the car wakes: what is outside the bounds is left out.
+type column struct {
+	name            string
+	param           string
+	lowest, highest float32
+}
+
+var columns = [quantities]column{
+	speed:       {"esp_vehspd", "SPEED", 0, 220},
+	odometer:    {"cdcu_totalodometer", "ODOMETER", 1, 1e6},
+	soc:         {"ldcu_bms_soc_disp", "SOC", 0.5, 100},
+	current:     {"bms_battcurr", "HV_A", -700, 700},
+	voltage:     {"bms_battvolt", "HV_V", 300, 800},
+	hottest:     {"bms_batttempmax_gb", "HV_T_MAX", -30, 70},
+	coldest:     {"bms_batttempmin_gb", "HV_T_MIN", -30, 70},
+	chargePower: {"ldcu_chrgpwr", "CHARGE_POWER", 0.1, 400},
+	accelLong:   {"esp_vehlongaccel", "ACCEL_LONG", -2, 2}, // g, braking is negative
+	accelLat:    {"esp_vehlateralaccel", "ACCEL_LAT", -2, 2},
+	steering:    {"eps_steeringangle", "STEERING", -900, 900},
+	pedal:       {"ldcu_accpedalsig", "PEDAL", 0, 100},
+	brake:       {"ldcu_brkpedalst", "BRAKE", 0, 1},
+	torque:      {"ipur_acttorq", "MOTOR_TORQUE", -1500, 1500},
+	tyreFL:      {"ldcu_tpmsprfl", "TYRE_FL", 100, 450}, // kPa
+	tyreFR:      {"ldcu_tpmsprfr", "TYRE_FR", 100, 450},
+	tyreRL:      {"ldcu_tpmsprrl", "TYRE_RL", 100, 450},
+	tyreRR:      {"ldcu_tpmsprrr", "TYRE_RR", 100, 450},
+}
+
+const (
+	maxZIP  = 200 << 20 // 30 days are about 20 MB, 175 MB once unpacked
+	maxCSV  = 1 << 30
+	maxRows = 5_000_000 // 58 days without a pause
+)
+
+// row is one second of the car. NaN is a value that is not known.
+type row struct {
+	at     int64
+	values [quantities]float32
+}
+
+// Data is what was read from the files of an export.
+type Data struct {
+	rows  []row
+	index map[int64]int
+}
+
+// ErrNotExport is returned for a file that is not one of XPENG's.
+var ErrNotExport = errors.New("this is not an export from XPENG")
+
+// Add reads one file: the ZIP, or one of the CSV files it holds.
+func (d *Data) Add(name string, r io.Reader) error {
+	if !strings.HasSuffix(strings.ToLower(name), ".zip") {
+		return d.addCSV(r)
+	}
+	b, err := io.ReadAll(io.LimitReader(r, maxZIP+1))
+	if err != nil {
+		return err
+	}
+	if len(b) > maxZIP {
+		return errors.New("the ZIP is too large")
+	}
+	archive, err := zip.NewReader(bytes.NewReader(b), int64(len(b)))
+	if err != nil {
+		return fmt.Errorf("%w: %w", ErrNotExport, err)
+	}
+	for _, f := range archive.File {
+		if !strings.HasSuffix(strings.ToLower(f.Name), ".csv") || strings.HasPrefix(f.Name, "__MACOSX/") {
+			continue
+		}
+		if f.Flags&1 != 0 {
+			return errors.New("the ZIP has a password: unpack it and choose its CSV files")
+		}
+		c, err := f.Open()
+		if err != nil {
+			return err
+		}
+		err = d.addCSV(c)
+		c.Close()
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (d *Data) addCSV(r io.Reader) error {
+	limited := &io.LimitedReader{R: r, N: maxCSV}
+	rows := csv.NewReader(limited)
+	rows.ReuseRecord = true
+	head, err := rows.Read()
+	if err != nil {
+		return fmt.Errorf("%w: %w", ErrNotExport, err)
+	}
+	clock := -1
+	var wanted []struct {
+		field int
+		q     quantity
+	}
+	for i, name := range head {
+		name = strings.TrimPrefix(name, "\ufeff")
+		if name == "timer" {
+			clock = i
+		}
+		if q := slices.IndexFunc(columns[:], func(c column) bool { return c.name == name }); q >= 0 {
+			wanted = append(wanted, struct {
+				field int
+				q     quantity
+			}{i, quantity(q)})
+		}
+	}
+	if clock < 0 {
+		return nil // a file of something else than the car's readings
+	}
+	if d.index == nil {
+		d.index = map[int64]int{}
+	}
+	for {
+		record, err := rows.Read()
+		if err == io.EOF {
+			if limited.N <= 0 {
+				return errors.New("a CSV file is too large")
+			}
+			return nil
+		}
+		if err != nil {
+			return fmt.Errorf("%w: %w", ErrNotExport, err)
+		}
+		at, err := strconv.ParseInt(record[clock], 10, 64)
+		if err != nil || at < 1e9 || at > 1e10 {
+			return fmt.Errorf("%w: a time is not in seconds", ErrNotExport)
+		}
+		i, ok := d.index[at]
+		if !ok {
+			if len(d.rows) >= maxRows {
+				return errors.New("the export has too many rows")
+			}
+			i = len(d.rows)
+			d.index[at] = i
+			d.rows = append(d.rows, row{at: at})
+			for q := range d.rows[i].values {
+				d.rows[i].values[q] = float32(math.NaN())
+			}
+		}
+		for _, w := range wanted {
+			if record[w.field] == "" {
+				continue
+			}
+			v, err := strconv.ParseFloat(record[w.field], 32)
+			if err != nil {
+				return fmt.Errorf("%w: %s is not a number", ErrNotExport, columns[w.q].name)
+			}
+			if c := columns[w.q]; float32(v) >= c.lowest && float32(v) <= c.highest {
+				d.rows[i].values[w.q] = float32(v)
+			}
+		}
+	}
+}
+
+// sort puts the rows in order of time. Nothing can be added afterwards.
+func (d *Data) sort() {
+	d.index = nil
+	slices.SortFunc(d.rows, func(a, b row) int { return cmp.Compare(a.at, b.at) })
+}

@@ -196,6 +196,25 @@
     "source_cloud": "cloud",
     "source_car": "car",
     "source_computed": "worked out",
-    "login_link": "Login"
+    "login_link": "Login",
+    "import_link": "Add an export from XPENG",
+    "import_title": "Export from XPENG",
+    "import_help": "XPENG gives you, on request, what your car recorded in the last 30 days: one row per second, without the position. Added here, it fills the holes of the history. What the history already has is not written twice.",
+    "import_drop": "Drop the ZIP here, or choose it. Its CSV files work too.",
+    "import_no_database": "No database is set: fill in VM_URL first.",
+    "import_running": "Reading and adding… This can take a minute.",
+    "import_done": "Done, from {from} to {to}. Periods with the car awake: {added} added, {known} already known. {points} points written.",
+    "import_nothing": "Nothing to add from {from} to {to}: the {known} periods with the car awake are all known.",
+    "import_failed": "Not added: {error}",
+    "import_busy": "another import is under way",
+    "export_how": "Ask for the export",
+    "export_step_open": "Sign in with the owner's account. A captcha is asked:",
+    "export_step_ask": "Choose the car, all the data and up to 30 days. The data stops the day before.",
+    "export_step_download": "Come back when it is ready, usually after a few minutes, and download the ZIP. The link works for 7 days.",
+    "share_how": "Let the bridge's account have the data",
+    "share_help": "Optional. XPENG reserves the export for the owner, who can open it to an authorised driver, such as the bridge's account. The bridge never asks for an export by itself.",
+    "share_step_open": "On the same page, with the owner's account, open the management of the authorisations.",
+    "share_step_add": "Choose “to an authorised driver”, then the bridge's account.",
+    "share_warning": "Avoid signing in to XPENG's website with the bridge's account for no reason: it is not known whether this ends the bridge's session."
   }
 }

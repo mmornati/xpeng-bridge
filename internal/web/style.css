@@ -7,3 +7,9 @@ button { font: inherit; padding: .6rem 1rem; cursor: pointer; }
 table { border-collapse: collapse; width: 100%; font-size: .9rem; }
 th, td { text-align: left; vertical-align: top; padding: .4rem .6rem; border-bottom: 1px solid #8884; overflow-wrap: anywhere; }
 .unknown { opacity: .7; }
+h2 { font-size: 1.1rem; margin-top: 2rem; }
+.text { max-width: 38rem; }
+#drop { display: block; padding: 2rem 1rem; border: 2px dashed #8888; border-radius: .6rem; text-align: center; cursor: pointer; }
+#drop span { display: block; margin-bottom: 1rem; }
+#drop input { max-width: 100%; font: inherit; }
+#drop.over, #drop:focus-within { border-color: currentColor; }

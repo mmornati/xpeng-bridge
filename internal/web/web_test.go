@@ -2,10 +2,12 @@ package web
 
 import (
 	"bytes"
+	"context"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"io"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -15,6 +17,7 @@ import (
 	"time"
 
 	"github.com/mmornati/xpeng-bridge/internal/bridge"
+	"github.com/mmornati/xpeng-bridge/internal/export"
 	"github.com/mmornati/xpeng-bridge/internal/i18n"
 	"github.com/mmornati/xpeng-bridge/internal/xpeng"
 )
@@ -284,17 +287,21 @@ func TestPageTexts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	js, err := files.ReadFile("page.js")
-	if err != nil {
-		t.Fatal(err)
+	var js []byte
+	for _, name := range []string{"page.js", "import.js"} {
+		b, err := files.ReadFile(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		js = append(js, b...)
 	}
-	asked := regexp.MustCompile(`\bt\('(\w+)'`).FindAllStringSubmatch(string(js), -1)
+	asked := regexp.MustCompile(`'(import_\w+)'|\bt\('(\w+)'`).FindAllStringSubmatch(string(js), -1)
 	if len(asked) < 10 {
 		t.Fatalf("only %d texts found in the script", len(asked))
 	}
 	for _, m := range asked {
-		if texts.Page[m[1]] == "" {
-			t.Errorf("no text for %s", m[1])
+		if texts.Page[m[1]+m[2]] == "" {
+			t.Errorf("no text for %s", m[1]+m[2])
 		}
 	}
 	w := httptest.NewRecorder()
@@ -306,6 +313,59 @@ func TestPageTexts(t *testing.T) {
 	got := map[string]string{}
 	if err := json.Unmarshal([]byte(embedded), &got); err != nil || got["done"] != texts.Page["done"] || !strings.Contains(w.Body.String(), `<html lang="en">`) {
 		t.Fatalf("page: %v\n%s", err, w.Body)
+	}
+}
+
+func TestImport(t *testing.T) {
+	texts, err := i18n.Load("fr")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := &Server{Texts: texts, PagePassword: "page-password"}
+	h := s.Handler()
+	call := func(method, path, pw, file string, header ...string) *httptest.ResponseRecorder {
+		var body bytes.Buffer
+		form := multipart.NewWriter(&body)
+		part, _ := form.CreateFormFile("file", "a.csv")
+		_, _ = part.Write([]byte(file))
+		_ = form.Close()
+		r := httptest.NewRequest(method, path, &body)
+		r.Header.Set("Content-Type", form.FormDataContentType())
+		r.SetBasicAuth("x", pw)
+		if len(header) > 0 {
+			r.Header.Set(header[0], header[1])
+		}
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		return w
+	}
+	const file = "timer,cdcu_totalodometer\n1795999980,33000\n"
+	if w := call("GET", "/import", "page-password", ""); w.Code != 200 || !strings.Contains(w.Body.String(), "VM_URL") || strings.Contains(w.Body.String(), "<script") {
+		t.Fatalf("page without a database: %d %s", w.Code, w.Body)
+	}
+	if w := call("POST", "/api/import", "page-password", file); w.Code != 404 {
+		t.Fatalf("import without a database: %d", w.Code)
+	}
+	imports := 0
+	s.Import = func(context.Context, *export.Data) (export.Summary, error) {
+		imports++
+		return export.Summary{Added: 3, Points: 12}, nil
+	}
+	w := call("GET", "/import", "page-password", "")
+	if p := w.Header().Get("Content-Security-Policy"); strings.Contains(p, "https:") || !strings.Contains(p, "script-src 'self'") || !strings.Contains(w.Body.String(), `id="files"`) {
+		t.Fatalf("page: %s %s", p, w.Body)
+	}
+	if w := call("POST", "/api/import", "wrong", file); w.Code != 401 || imports != 0 {
+		t.Fatal("an import works without the password")
+	}
+	if w := call("POST", "/api/import", "page-password", file, "Sec-Fetch-Site", "cross-site"); w.Code != 403 || imports != 0 {
+		t.Fatal("another site can import")
+	}
+	if w := call("POST", "/api/import", "page-password", "timer\nyesterday\n"); w.Code != 400 || imports != 0 {
+		t.Fatalf("a wrong file: %d %s", w.Code, w.Body)
+	}
+	if w := call("POST", "/api/import", "page-password", file); w.Code != 200 || imports != 1 || !strings.Contains(w.Body.String(), `"added":3`) {
+		t.Fatalf("import: %d %s", w.Code, w.Body)
 	}
 }
 

@@ -196,6 +196,25 @@
     "source_cloud": "cloud",
     "source_car": "voiture",
     "source_computed": "calcul",
-    "login_link": "Connexion"
+    "login_link": "Connexion",
+    "import_link": "Ajouter un export de XPENG",
+    "import_title": "Export de XPENG",
+    "import_help": "XPENG te donne, sur demande, ce que ta voiture a enregistré ces 30 derniers jours : une ligne par seconde, sans la position. Ajouté ici, il comble les trous de l’historique. Ce que l’historique contient déjà n’est pas écrit deux fois.",
+    "import_drop": "Dépose le ZIP ici, ou choisis-le. Ses fichiers CSV marchent aussi.",
+    "import_no_database": "Aucune base n’est réglée : remplis d’abord VM_URL.",
+    "import_running": "Lecture et ajout… Cela peut prendre une minute.",
+    "import_done": "C’est fait, du {from} au {to}. Périodes où la voiture était éveillée : {added} ajoutées, {known} déjà connues. {points} points écrits.",
+    "import_nothing": "Rien à ajouter du {from} au {to} : les {known} périodes où la voiture était éveillée sont toutes connues.",
+    "import_failed": "Pas ajouté : {error}",
+    "import_busy": "un autre import est en cours",
+    "export_how": "Demander l’export",
+    "export_step_open": "Connecte-toi avec le compte du propriétaire. Un captcha est demandé :",
+    "export_step_ask": "Choisis la voiture, toutes les données et 30 jours au plus. Les données s’arrêtent la veille.",
+    "export_step_download": "Reviens quand il est prêt, en général après quelques minutes, et télécharge le ZIP. Le lien est valable 7 jours.",
+    "share_how": "Ouvrir les données au compte de la passerelle",
+    "share_help": "Facultatif. XPENG réserve l’export au propriétaire, qui peut l’ouvrir à un conducteur autorisé, comme le compte de la passerelle. La passerelle ne demande jamais d’export elle-même.",
+    "share_step_open": "Sur la même page, avec le compte du propriétaire, ouvre « Mon centre de données », puis « Gérer les autorisations ».",
+    "share_step_add": "Choisis « À un conducteur autorisé », puis le compte de la passerelle.",
+    "share_warning": "Évite de te connecter au site de XPENG avec le compte de la passerelle sans raison : on ne sait pas si cela coupe la session de la passerelle."
   }
 }
