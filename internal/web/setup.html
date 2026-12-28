@@ -60,7 +60,7 @@
   <p><button id="save" class="main">{{$t.setup_save}}</button></p>
   <p id="status" role="status"></p>
   </form>
-  {{if not .First}}<p><a href="/">{{$t.setup_back}}</a></p>{{end}}
+  <p>{{if .First}}<a href="/import">{{$t.check_first}}</a>{{else}}<a href="/">{{$t.setup_back}}</a>{{end}}</p>
 </main>
 <script id="texts" type="application/json">{{$t}}</script>
 <script src="/setup.js"></script>

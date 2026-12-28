@@ -75,7 +75,8 @@ type Server struct {
 
 	// Setup changes the settings. It may be nil.
 	Setup Setup
-	// SetupOnly serves nothing else: the program waits for its settings.
+	// SetupOnly serves only the settings, which the program waits for, and the check
+	// of an export.
 	SetupOnly bool
 	// GuessLanguage shows the setup page in the browser's language.
 	GuessLanguage bool
@@ -103,6 +104,7 @@ func (s *Server) Handler() http.Handler {
 	if s.Setup != nil {
 		s.setupRoutes(mux, show)
 	}
+	s.checkRoutes(mux, show)
 	if s.SetupOnly {
 		mux.Handle("GET /{$}", http.RedirectHandler("/setup", http.StatusSeeOther))
 	} else {
@@ -130,7 +132,9 @@ func (s *Server) Handler() http.Handler {
 	})
 }
 
-func (s *Server) importRoutes(mux *http.ServeMux, show func(http.ResponseWriter, string, any)) {
+// checkRoutes adds what needs no settings: the page of the exports, which then only
+// checks them.
+func (s *Server) checkRoutes(mux *http.ServeMux, show func(http.ResponseWriter, string, any)) {
 	mux.HandleFunc("GET /import", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Security-Policy", importPolicy)
 		show(w, "import.html", struct {
@@ -138,10 +142,13 @@ func (s *Server) importRoutes(mux *http.ServeMux, show func(http.ResponseWriter,
 			Ready bool
 			Live  bool
 			Setup bool
-		}{s.Texts, s.Import != nil, s.Live, s.Setup != nil})
+		}{s.guess(r), s.Import != nil, s.Live, s.Setup != nil})
 	})
-	mux.HandleFunc("POST /api/import", s.addExport)
 	mux.HandleFunc("POST /api/check", s.checkExport)
+}
+
+func (s *Server) importRoutes(mux *http.ServeMux, show func(http.ResponseWriter, string, any)) {
+	mux.HandleFunc("POST /api/import", s.addExport)
 	mux.HandleFunc("GET /api/download", s.download)
 	mux.HandleFunc("GET /api/export", s.automatic(nil))
 	mux.HandleFunc("POST /api/export", s.automatic(func(r *http.Request, cookie string) error { return s.Portal.Connect(r.Context(), cookie) }))
