@@ -161,6 +161,7 @@
     "message": "Dernier message XPENG"
   },
   "page": {
+    "lang": "fr",
     "login_title": "Connexion XPENG",
     "loading": "Chargement…",
     "log_in": "Se connecter",

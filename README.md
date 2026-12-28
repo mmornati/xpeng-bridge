@@ -152,14 +152,17 @@ Every password also exists as `NAME_FILE`.
 ## Languages
 
 `LANGUAGE` sets the language of the entity names, of text states such as
-`charging`, and of the two pages: `en` or `fr`. The entity ids are in English in
+`charging`, and of the two pages: `en`, `fr`, `de`, `nl`, `sv`, `da`, `nb` or
+`sk`. The pages are only translated into French. The entity ids are in English in
 every language, for example `sensor.xpeng_charge_state`. Home Assistant sees a
 text state as it is written, so an automation that waits for `charging` must be
 changed with the language.
 
 Each language is one file in `internal/i18n`, built into the program. To add one,
 copy `en.json` to `<code>.json` and translate the values. A missing text is shown
-in English.
+in English. Many German, Dutch, Swedish, Danish, Norwegian and Slovak names come
+from xpengtoolkit. The rest was not checked by native speakers: corrections are
+welcome.
 
 ## History
 
