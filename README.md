@@ -55,9 +55,37 @@ The container has a read-only file system, no Linux capability and no shell.
 | Live data | a second XPENG account and the app's certificate | the state of the car, its position and its messages |
 | Home Assistant | an MQTT broker | the entities of what is on |
 
-The program turns on what is configured. The history of an export is read in the
+The program turns on what is configured, on [its setup page](#setup-page) or with
+[variables](#settings). The history of an export is read in the
 database, for example with Grafana: Home Assistant dates an MQTT value when it
 arrives, so it cannot receive the past.
+
+## Setup page
+
+When nothing is configured, the program starts with a page that asks for what it
+needs. Its logs give a code, which is the password of that page:
+
+    cp .env.example .env
+    mkdir -p certs secrets
+    touch secrets/xpeng_password secrets/login_password
+    docker compose up -d --build
+    docker compose logs xpeng-bridge
+
+Open http://localhost:8090. Any user name works. Choose a password, turn on what you
+want, try it with the "Test" buttons, then save: the program starts again by itself,
+in the same container. The page stays at http://localhost:8090/setup.
+
+- The settings, the passwords and the certificate are kept in the `data` volume, in
+  `settings.json` and `certs/`. They are not encrypted: only the program can read
+  them, and whoever can read that volume. A saved password is never shown again.
+- A variable wins over the page, which then shows it as locked.
+- If the settings are not complete, only this page runs, and it says why.
+- The page is plain HTTP: what you type there, certificate included, crosses the
+  network as it is. Use it on the machine itself or on a network you trust.
+- Lost the password? Run `docker compose exec xpeng-bridge /xpeng-bridge reset-password`,
+  then `docker compose restart xpeng-bridge`: the logs give a new code.
+
+The next two parts do the same by hand.
 
 ## Exports alone
 
@@ -187,9 +215,10 @@ To send one request by hand:
 | `VM_URL` | | VictoriaMetrics, for the history and the exports |
 | `EXPORT_LOCALE` | `fr-FR` | version of XPENG's website used by the automatic exports |
 | `LANGUAGE` | `en` | see [Languages](#languages) |
+| `CERT_DIR` | `/certs`, else `certs` in the `data` volume | the app's certificate |
 | `TZ` | `Europe/Paris` | must be the car's time zone |
 
-Every password also exists as `NAME_FILE`.
+Every password also exists as `NAME_FILE`. An empty file counts as no password.
 
 ## Languages
 

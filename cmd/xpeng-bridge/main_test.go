@@ -55,7 +55,7 @@ func TestConfig(t *testing.T) {
 	t.Setenv("XPENG_EMAIL", "a@b.test")
 	t.Setenv("LOGIN_PASSWORD", "page-password")
 	t.Setenv("LANGUAGE", "") // some desktops set it for other programs
-	if _, err := loadConfig(); err == nil {
+	if _, err := (settings{}).config(); err == nil {
 		t.Fatal("missing password accepted")
 	}
 	p := filepath.Join(t.TempDir(), "pw")
@@ -63,17 +63,17 @@ func TestConfig(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("XPENG_PASSWORD_FILE", p)
-	c, err := loadConfig()
+	c, err := (settings{}).config()
 	if err != nil || c.Password != "secret " || c.CarMQTT != "off" {
 		t.Fatalf("%v %+v", err, c)
 	}
 	t.Setenv("LANGUAGE", "xx")
-	if _, err := loadConfig(); err == nil {
+	if _, err := (settings{}).config(); err == nil {
 		t.Fatal("an unknown language was accepted")
 	}
 	t.Setenv("LANGUAGE", "")
 	t.Setenv("POLL_CLOUD", "1s")
-	if _, err := loadConfig(); err == nil {
+	if _, err := (settings{}).config(); err == nil {
 		t.Fatal("a one second poll was accepted")
 	}
 }
@@ -83,19 +83,19 @@ func TestConfigWithoutAccount(t *testing.T) {
 		t.Setenv(name, "")
 	}
 	t.Setenv("LOGIN_PASSWORD", "page-password")
-	if _, err := loadConfig(); err == nil || !strings.Contains(err.Error(), "VM_URL") {
+	if _, err := (settings{}).config(); err == nil || !strings.Contains(err.Error(), "VM_URL") {
 		t.Fatalf("nothing to do: %v", err)
 	}
 	t.Setenv("VM_URL", "http://127.0.0.1:8428")
-	if c, err := loadConfig(); err != nil || c.Live {
+	if c, err := (settings{}).config(); err != nil || c.Live {
 		t.Fatalf("exports alone: %v %+v", err, c)
 	}
 	t.Setenv("XPENG_PASSWORD", "secret")
-	if _, err := loadConfig(); err == nil {
+	if _, err := (settings{}).config(); err == nil {
 		t.Fatal("a password without an email was accepted")
 	}
 	t.Setenv("XPENG_EMAIL", "a@b.test")
-	if c, err := loadConfig(); err != nil || !c.Live {
+	if c, err := (settings{}).config(); err != nil || !c.Live {
 		t.Fatalf("an account: %v %+v", err, c)
 	}
 }
