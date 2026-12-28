@@ -18,6 +18,11 @@ const (
 	stalled     = 2                // unanswered queries before a new stream
 	maxSilent   = 3                // unanswered queries before slowing down
 	maxPerDay   = 1200             // 10 hours of driving: a net against false evidence
+
+	// XPENG's cloud seems to forward what the car sends for about a minute after
+	// each message from the app. The app itself sends a passive query every 20
+	// seconds; 30 is enough according to xpengtoolkit's users.
+	beatEvery = 30 * time.Second
 )
 
 // follow says how often a full query is justified now, 0 meaning never. It
@@ -127,6 +132,9 @@ func (b *Bridge) followOnce(now time.Time) {
 		due = b.lastLook(now)
 	}
 	due = due && b.queries < maxPerDay
+	// With the same proof as a full query, and not to a car that stopped answering.
+	beat := b.Heartbeat && every > 0 && b.silent < maxSilent &&
+		now.Sub(b.asked) >= beatEvery && now.Sub(b.beat) >= beatEvery
 	b.mu.Unlock()
 	if restart {
 		select {
@@ -136,6 +144,11 @@ func (b *Bridge) followOnce(now time.Time) {
 		return
 	}
 	if !due {
+		if beat {
+			if err := b.keepOpen(now); err != nil {
+				slog.Warn("heartbeat", "error", err)
+			}
+		}
 		return
 	}
 	if err := b.AskFull(now); err != nil {

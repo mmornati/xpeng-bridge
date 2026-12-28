@@ -294,7 +294,7 @@ func serve() error {
 func run(ctx context.Context, c config) error {
 	ctx, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
-	b := &bridge.Bridge{ID: c.ID, Texts: c.Texts, Live: c.Live, Exports: c.VMURL != "", Stalled: make(chan struct{}, 1)}
+	b := &bridge.Bridge{ID: c.ID, Texts: c.Texts, Live: c.Live, Exports: c.VMURL != "", Heartbeat: c.Heartbeat, Stalled: make(chan struct{}, 1)}
 	pages := &web.Server{PagePassword: c.PagePassword, Texts: c.Texts, Live: c.Live, Setup: &setup{restart: func() { cancel(errRestart) }}}
 	var car *live
 	var err error

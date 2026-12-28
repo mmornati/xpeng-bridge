@@ -2,6 +2,7 @@ package bridge
 
 import (
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -209,4 +210,53 @@ func TestAStalledStreamIsReplaced(t *testing.T) {
 
 	b.silent, b.moved = stalled, start.Add(12*time.Minute)
 	step(12*60, 4, true) // a later stall is seen too
+}
+
+func TestHeartbeat(t *testing.T) {
+	for _, c := range []struct {
+		name           string
+		on             bool
+		gear, charging float64
+		full, beats    int // in 15 minutes
+	}{
+		{"charging", true, 4, 2, 3, 27},
+		{"charging, switched off", false, 4, 2, 3, 0},
+		{"driving: the full queries are enough", true, 1, 15, 30, 0},
+		{"parked", true, 4, 15, 0, 0},
+	} {
+		sent := make(chan []byte, 1000)
+		b := &Bridge{Heartbeat: c.on, state: State{}, readings: readings{}, car: fakeCar{sent: sent}, uid: "1", vin: "V"}
+		start, full, beats := time.Now(), 0, 0
+		for after := time.Duration(0); after < 15*time.Minute; after += 5 * time.Second {
+			now := start.Add(after)
+			b.readings.add("car", map[string]any{"instant": map[string]any{
+				"drive": map[string]any{"shift_state": c.gear}, "charge": map[string]any{"charging_state": c.charging}}}, now)
+			b.silent = 0
+			b.followOnce(now)
+			for len(sent) > 0 {
+				if q := string(<-sent); strings.Contains(q, `"msg_type":4`) {
+					beats++
+				} else {
+					full++
+				}
+			}
+		}
+		if full != c.full || beats != c.beats {
+			t.Errorf("%s: %d full queries and %d heartbeats, want %d and %d", c.name, full, beats, c.full, c.beats)
+		}
+	}
+}
+
+func TestNoHeartbeatToASilentCar(t *testing.T) {
+	sent := make(chan []byte, 100)
+	b := &Bridge{Heartbeat: true, silent: maxSilent, readings: readings{}, car: fakeCar{sent: sent}, uid: "1", vin: "V"}
+	now := time.Now()
+	b.readings.set("car", "charge.charging_state", "2", now)
+	b.asked, b.restarted = now, now
+	for i := range 60 {
+		b.followOnce(now.Add(time.Duration(i) * 5 * time.Second))
+	}
+	if len(sent) != 0 {
+		t.Fatalf("%d heartbeats to a silent car", len(sent))
+	}
 }

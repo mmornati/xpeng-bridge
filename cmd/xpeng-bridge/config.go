@@ -25,6 +25,7 @@ type config struct {
 	CertDir, DataDir, Listen            string
 	Texts                               i18n.Texts
 	CarMQTT                             string // off, listen, query or follow
+	Heartbeat                           bool   // with follow, keep the stream open between two requests
 	VMURL                               string
 	ExportLocale                        string
 	Cloud, Parked, Active               time.Duration
@@ -106,6 +107,14 @@ func (s settings) config() (c config, err error) {
 	}
 	if !slices.Contains([]string{"off", "listen", "query", "follow"}, c.CarMQTT) {
 		errs = append(errs, errors.New("CAR_MQTT must be off, listen, query or follow"))
+	}
+	switch beat := s.get("CAR_HEARTBEAT", "off"); {
+	case beat != "on" && beat != "off":
+		errs = append(errs, errors.New("CAR_HEARTBEAT must be on or off"))
+	case beat == "on" && c.CarMQTT != "follow":
+		errs = append(errs, errors.New("CAR_HEARTBEAT needs CAR_MQTT=follow"))
+	default:
+		c.Heartbeat = beat == "on"
 	}
 	if strings.ContainsAny(c.ID, "/+# ") {
 		errs = append(errs, errors.New("MQTT_DEVICE_ID must not contain / + # or spaces"))
