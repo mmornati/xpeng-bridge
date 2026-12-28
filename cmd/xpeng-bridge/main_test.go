@@ -76,6 +76,15 @@ func TestConfig(t *testing.T) {
 	if _, err := (settings{}).config(); err == nil {
 		t.Fatal("a one second poll was accepted")
 	}
+	t.Setenv("POLL_CLOUD", "")
+	t.Setenv("CAR_HEARTBEAT", "on")
+	if _, err := (settings{}).config(); err == nil {
+		t.Fatal("a heartbeat without CAR_MQTT=follow was accepted")
+	}
+	t.Setenv("CAR_MQTT", "follow")
+	if c, err := (settings{}).config(); err != nil || !c.Heartbeat {
+		t.Fatalf("heartbeat refused: %v", err)
+	}
 }
 
 func TestConfigWithoutAccount(t *testing.T) {

@@ -52,6 +52,8 @@ type Bridge struct {
 	// Stalled asks for a new car stream when an awake car no longer answers.
 	// It needs a buffer of one. It may be nil.
 	Stalled chan struct{}
+	// Heartbeat keeps the stream open between two full queries, see follow.go.
+	Heartbeat bool
 
 	mu          sync.Mutex
 	state       State
@@ -61,6 +63,7 @@ type Bridge struct {
 	car         mqtt.Client
 	uid, vin    string
 	asked       time.Time
+	beat        time.Time // the last heartbeat
 	moved       time.Time // when the cloud's odometer last went up
 	driving     bool      // the car last said it was in gear
 	arrived     time.Time // when it then went to P; zero once followed up
@@ -292,6 +295,10 @@ func (b *Bridge) SetCar(car mqtt.Client, uid, vin string) {
 // Ask sends one passive query.
 func (b *Bridge) Ask(now time.Time) error { return b.ask(now, "passive", PassiveQuery) }
 
+// keepOpen sends one heartbeat, which is a passive query. It leaves asked alone,
+// so that it never delays a full query.
+func (b *Bridge) keepOpen(now time.Time) error { return b.ask(now, "heartbeat", PassiveQuery) }
+
 // AskFull sends one query that can wake the car.
 func (b *Bridge) AskFull(now time.Time) error { return b.ask(now, "full", FullQuery) }
 
@@ -301,10 +308,14 @@ func (b *Bridge) ask(now time.Time, kind string, build func(uid, vin string, now
 	if b.car == nil || !b.car.IsConnectionOpen() {
 		return errors.New("the car stream is not open")
 	}
-	if now.Sub(b.asked) < askGap {
+	last := &b.asked
+	if kind == "heartbeat" {
+		last = &b.beat
+	}
+	if now.Sub(b.asked) < askGap || now.Sub(*last) < askGap {
 		return errors.New("already asked less than 30 seconds ago")
 	}
-	b.asked = now
+	*last = now
 	b.seq++
 	if kind == "full" {
 		b.newDay(now)
