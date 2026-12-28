@@ -67,6 +67,8 @@ type Server struct {
 	Done func()
 	// Import adds an export from XPENG to the history, nil without a database.
 	Import func(context.Context, *export.Data) (export.Summary, error)
+	// Download gives the history between two times as CSV, nil without a database.
+	Download func(ctx context.Context, from, to time.Time) (io.ReadCloser, error)
 	// Portal asks XPENG for the exports, nil without a database.
 	Portal *portal.Portal
 
@@ -138,6 +140,7 @@ func (s *Server) importRoutes(mux *http.ServeMux, show func(http.ResponseWriter,
 		}{s.Texts, s.Import != nil, s.Live, s.Setup != nil})
 	})
 	mux.HandleFunc("POST /api/import", s.addExport)
+	mux.HandleFunc("GET /api/download", s.download)
 	mux.HandleFunc("GET /api/export", s.automatic(nil))
 	mux.HandleFunc("POST /api/export", s.automatic(func(r *http.Request, cookie string) error { return s.Portal.Connect(r.Context(), cookie) }))
 	mux.HandleFunc("POST /api/export/off", s.automatic(func(*http.Request, string) error { return s.Portal.Disconnect() }))
@@ -236,6 +239,39 @@ func (s *Server) addExport(w http.ResponseWriter, r *http.Request) {
 	}
 	slog.Info("export added", "stretches", sum.Added, "known", sum.Known, "points", sum.Points)
 	reply(w, http.StatusOK, sum)
+}
+
+// download sends the history of whole days, both included.
+func (s *Server) download(w http.ResponseWriter, r *http.Request) {
+	if s.Download == nil {
+		http.Error(w, s.Texts.Page["import_no_database"], http.StatusNotFound)
+		return
+	}
+	from, err1 := time.ParseInLocation(time.DateOnly, r.FormValue("from"), time.Local)
+	to, err2 := time.ParseInLocation(time.DateOnly, r.FormValue("to"), time.Local)
+	if err1 != nil || err2 != nil || to.Before(from) {
+		http.Error(w, s.Texts.Page["download_dates"], http.StatusBadRequest)
+		return
+	}
+	body, err := s.Download(r.Context(), from, to.AddDate(0, 0, 1).Add(-time.Second))
+	if errors.Is(err, export.ErrNoData) {
+		http.Error(w, s.Texts.Page["download_nothing"], http.StatusNotFound)
+		return
+	}
+	if err != nil {
+		slog.Warn("history not downloaded", "error", err)
+		http.Error(w, err.Error(), http.StatusBadGateway)
+		return
+	}
+	defer body.Close()
+	w.Header().Set("Content-Type", "text/csv; charset=utf-8")
+	w.Header().Set("Content-Disposition", `attachment; filename="xpeng-`+from.Format(time.DateOnly)+"-"+to.Format(time.DateOnly)+`.csv"`)
+	if _, err := io.Copy(w, body); err != nil {
+		if r.Context().Err() == nil { // not the person who stopped it
+			slog.Warn("history cut while downloading", "error", err)
+		}
+		panic(http.ErrAbortHandler) // so that the browser does not take it for the whole file
+	}
 }
 
 // automatic runs f, then answers with the state of the automatic exports.

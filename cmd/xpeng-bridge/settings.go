@@ -110,6 +110,9 @@ func (*setup) Current() (web.SetupState, error) {
 		if !strings.HasSuffix(name, "PASSWORD") { // those never go back to the page
 			f.Value = v
 		}
+		if name == "VM_URL" && v == "" {
+			f.Value = env("SETUP_VM_URL", "") // the database installed beside this program
+		}
 		state.Fields[name] = f
 	}
 	dir, mounted := certDir()

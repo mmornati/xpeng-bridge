@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"math"
 	"net/http"
 	"net/http/httptest"
@@ -13,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 )
 
 // Two invented drives of 20 minutes, two hours apart, at 100 A: one percent of
@@ -205,5 +207,36 @@ func TestMissingColumns(t *testing.T) {
 	}
 	if _, err := Import(t.Context(), db.URL, other); err == nil || !strings.Contains(err.Error(), "cdcu_totalodometer") {
 		t.Errorf("another car: %v", err)
+	}
+}
+
+func TestDownload(t *testing.T) {
+	answer := ""
+	db := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/v1/export/csv" || r.FormValue("start") != "100" || r.FormValue("end") != "200" {
+			t.Errorf("asked for %s", r.URL)
+		}
+		_, _ = io.WriteString(w, answer)
+	}))
+	defer db.Close()
+	read := func() (string, error) {
+		body, err := Download(t.Context(), db.URL+"/", time.Unix(100, 0), time.Unix(200, 0))
+		if err != nil {
+			return "", err
+		}
+		defer body.Close()
+		b, err := io.ReadAll(body)
+		return string(b), err
+	}
+	const names, row = "__timestamp__:rfc3339,param,__name__,source,__value__\n", "2026-12-01T10:00:00Z,SOC,wican_log_value,xpeng_export,54\n"
+	for _, answer = range []string{row, names + row} {
+		if got, err := read(); err != nil || got != "time,quantity,series,source,value\n"+row {
+			t.Errorf("%q %v", got, err)
+		}
+	}
+	for _, answer = range []string{"", names} {
+		if _, err := read(); !errors.Is(err, ErrNoData) {
+			t.Errorf("no data: %v", err)
+		}
 	}
 }

@@ -1,27 +1,36 @@
 services:
   xpeng-bridge:
-    build: .
+    image: ghcr.io/mmornati/xpeng-bridge:latest
     restart: unless-stopped
     read_only: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     ports:
-      # This machine only. Put your server's LAN address here to log in from a phone.
-      - "127.0.0.1:8090:8080"
-    env_file: .env
+      # This machine only. To use the pages from another one, put your server's LAN
+      # address in .env, as PAGE_ADDRESS. Never open them to the internet.
+      - "${PAGE_ADDRESS:-127.0.0.1}:8090:8080"
+    env_file:
+      - path: .env # optional: the setup page asks for everything
+        required: false
     environment:
-      XPENG_PASSWORD_FILE: /run/secrets/xpeng_password
-      LOGIN_PASSWORD_FILE: /run/secrets/login_password
-    secrets: [xpeng_password, login_password]
+      SETUP_VM_URL: http://victoriametrics:8428 # proposed by the setup page
     volumes:
-      - ./certs:/certs:ro
       - data:/data
 
-secrets:
-  xpeng_password:
-    file: ./secrets/xpeng_password
-  login_password:
-    file: ./secrets/login_password
+  # The history. Remove it if you already have a VictoriaMetrics.
+  victoriametrics:
+    image: victoriametrics/victoria-metrics:v1.159.0
+    restart: unless-stopped
+    command: ["-storageDataPath=/storage", "-retentionPeriod=100y"] # one month by default
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    ports:
+      # This machine only: there is no password, and it can hold the car's position.
+      - "127.0.0.1:8428:8428"
+    volumes:
+      - history:/storage
 
 volumes:
   data:
+  history:
