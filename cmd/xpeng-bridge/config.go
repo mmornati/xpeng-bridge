@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -24,6 +25,7 @@ type config struct {
 	Texts                               i18n.Texts
 	CarMQTT                             string // off, listen, query or follow
 	VMURL                               string
+	ExportLocale                        string
 	Cloud, Parked, Active               time.Duration
 }
 
@@ -66,7 +68,7 @@ func loadConfig() (c config, err error) {
 		VIN:     strings.ToUpper(os.Getenv("XPENG_VIN")),
 		MQTTURL: os.Getenv("MQTT_URL"), MQTTUser: os.Getenv("MQTT_USER"), MQTTPassword: read("MQTT_PASSWORD", false),
 		ID: env("MQTT_DEVICE_ID", "car"), CertDir: env("CERT_DIR", "/certs"), DataDir: env("DATA_DIR", "/data"),
-		VMURL:  os.Getenv("VM_URL"),
+		VMURL: os.Getenv("VM_URL"), ExportLocale: env("EXPORT_LOCALE", "fr-FR"),
 		Listen: env("LISTEN", ":8080"), CarMQTT: env("CAR_MQTT", "off"),
 		Cloud:  every("POLL_CLOUD", "5m", time.Minute),
 		Parked: every("POLL_PARKED", "1h", 10*time.Minute), Active: every("POLL_ACTIVE", "1m", 30*time.Second),
@@ -78,6 +80,9 @@ func loadConfig() (c config, err error) {
 	}
 	if u, err := url.Parse(c.VMURL); c.VMURL != "" && (err != nil || u.Host == "" || u.Scheme != "http" && u.Scheme != "https") {
 		errs = append(errs, errors.New("VM_URL must look like http://192.168.1.10:8428"))
+	}
+	if !regexp.MustCompile(`^[a-z]{2}-[A-Z]{2}$`).MatchString(c.ExportLocale) {
+		errs = append(errs, errors.New("EXPORT_LOCALE must look like fr-FR"))
 	}
 	if !slices.Contains([]string{"off", "listen", "query", "follow"}, c.CarMQTT) {
 		errs = append(errs, errors.New("CAR_MQTT must be off, listen, query or follow"))

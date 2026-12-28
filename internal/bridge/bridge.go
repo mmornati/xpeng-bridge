@@ -50,27 +50,29 @@ type Bridge struct {
 	// It needs a buffer of one. It may be nil.
 	Stalled chan struct{}
 
-	mu         sync.Mutex
-	state      State
-	readings   readings
-	lastActive time.Time
-	loggedIn   bool
-	car        mqtt.Client
-	uid, vin   string
-	asked      time.Time
-	moved      time.Time // when the cloud's odometer last went up
-	driving    bool      // the car last said it was in gear
-	arrived    time.Time // when it then went to P; zero once followed up
-	silent     int       // full queries without an answer
-	restarted  time.Time // when a new stream was last asked for
-	queries    int       // full queries sent on day
-	day        string
-	seq        int
-	since      time.Time
-	software   *Software // nil until known
-	picture    []byte
-	message    *Message        // the last one sent
-	known      map[string]bool // ids already seen; nil before the first list
+	mu          sync.Mutex
+	state       State
+	readings    readings
+	lastActive  time.Time
+	loggedIn    bool
+	car         mqtt.Client
+	uid, vin    string
+	asked       time.Time
+	moved       time.Time // when the cloud's odometer last went up
+	driving     bool      // the car last said it was in gear
+	arrived     time.Time // when it then went to P; zero once followed up
+	silent      int       // full queries without an answer
+	restarted   time.Time // when a new stream was last asked for
+	queries     int       // full queries sent on day
+	day         string
+	seq         int
+	since       time.Time
+	exportLogin bool      // the website that gives the exports wants a login
+	exported    time.Time // the last automatic import
+	software    *Software // nil until known
+	picture     []byte
+	message     *Message        // the last one sent
+	known       map[string]bool // ids already seen; nil before the first list
 }
 
 // Snapshot is what the bridge knows. It holds the car's position.
@@ -128,6 +130,7 @@ func (b *Bridge) Announce() {
 	b.publish(topic, cfg)
 	b.publish(BridgeTopic(b.ID), []byte("online"))
 	b.publishSession()
+	b.publishExport()
 	b.publishState()
 	b.publishExtras()
 	b.publishMessage()
@@ -152,6 +155,26 @@ func (b *Bridge) publishSession() {
 	b.publish("xpeng/"+b.ID+"/availability", []byte(car))
 	if !b.since.IsZero() {
 		b.publish("xpeng/"+b.ID+"/session_since", []byte(b.since.Format(time.RFC3339)))
+	}
+}
+
+// SetExport tells whether the automatic exports need a person, and when the last
+// one was added.
+func (b *Bridge) SetExport(loginRequired bool, last time.Time) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.exportLogin, b.exported = loginRequired, last
+	b.publishExport()
+}
+
+func (b *Bridge) publishExport() {
+	login := "OFF"
+	if b.exportLogin {
+		login = "ON"
+	}
+	b.publish("xpeng/"+b.ID+"/export_login_required", []byte(login))
+	if !b.exported.IsZero() {
+		b.publish("xpeng/"+b.ID+"/last_export", []byte(b.exported.Format(time.RFC3339)))
 	}
 }
 

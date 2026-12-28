@@ -127,6 +127,8 @@
     "location": "Poloha",
     "login_required": "Vyžaduje sa prihlásenie",
     "session_since": "Posledné prihlásenie",
+    "export_login_required": "Vyžaduje sa prihlásenie pre export",
+    "last_export": "Posledný export",
     "queries": "Požiadavky na auto dnes",
     "last_query": "Posledná požiadavka na auto",
     "software": "Softvér",

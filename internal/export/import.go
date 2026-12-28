@@ -7,15 +7,34 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"runtime/debug"
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
 // source marks what comes from an export, so that it can be told apart and
 // taken out again.
 const source = "xpeng_export"
+
+var busy sync.Mutex
+
+// Begin reserves the memory an import needs: one at a time, and with a low peak,
+// because the rest of the program is small. It says no while another one runs.
+// The caller calls done after the import.
+func Begin() (done func(), ok bool) {
+	if !busy.TryLock() {
+		return nil, false
+	}
+	percent := debug.SetGCPercent(20)
+	return func() {
+		debug.SetGCPercent(percent)
+		debug.FreeOSMemory()
+		busy.Unlock()
+	}, true
+}
 
 // Summary says what an import did.
 type Summary struct {

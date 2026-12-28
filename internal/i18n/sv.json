@@ -127,6 +127,8 @@
     "location": "Plats",
     "login_required": "Inloggning krävs",
     "session_since": "Senaste inloggning",
+    "export_login_required": "Inloggning för export krävs",
+    "last_export": "Senaste export",
     "queries": "Förfrågningar till bilen idag",
     "last_query": "Senaste förfrågan till bilen",
     "software": "Programvara",

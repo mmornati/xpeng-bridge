@@ -26,6 +26,7 @@ import (
 
 	"github.com/mmornati/xpeng-bridge/internal/bridge"
 	"github.com/mmornati/xpeng-bridge/internal/export"
+	"github.com/mmornati/xpeng-bridge/internal/portal"
 	"github.com/mmornati/xpeng-bridge/internal/web"
 	"github.com/mmornati/xpeng-bridge/internal/xpeng"
 )
@@ -280,6 +281,10 @@ func serve() error {
 		pages.Import = func(ctx context.Context, d *export.Data) (export.Summary, error) {
 			return export.Import(ctx, c.VMURL, d)
 		}
+		if pages.Portal, err = newPortal(c, b, pages.Import); err != nil {
+			return err
+		}
+		go pages.Portal.Run(ctx)
 	}
 	srv := &http.Server{Addr: c.Listen, ReadHeaderTimeout: 10 * time.Second, Handler: pages.Handler()}
 	failed := make(chan error, 1)
@@ -333,6 +338,26 @@ func serve() error {
 			return nil
 		}
 	}
+}
+
+// newPortal prepares the automatic exports. They stay off until a person gives a
+// session of XPENG's website on the page.
+func newPortal(c config, b *bridge.Bridge, add func(context.Context, *export.Data) (export.Summary, error)) (*portal.Portal, error) {
+	path := filepath.Join(c.DataDir, "export.json")
+	var saved portal.State
+	data, err := os.ReadFile(path)
+	if err == nil {
+		err = json.Unmarshal(data, &saved)
+	}
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return nil, fmt.Errorf("export.json: %w", err)
+	}
+	p := portal.New(saved)
+	p.Locale, p.VIN, p.Import = c.ExportLocale, c.VIN, add
+	p.Save = func(s portal.State) error { return writeJSON(path, s) }
+	p.Changed = func(s portal.Status) { b.SetExport(s.SignedOut, s.ImportedAt) }
+	p.Changed(p.Status())
+	return p, nil
 }
 
 type worker struct {

@@ -127,6 +127,8 @@
     "location": "Posisjon",
     "login_required": "Innlogging kreves",
     "session_since": "Siste innlogging",
+    "export_login_required": "Innlogging for eksport kreves",
+    "last_export": "Siste eksport",
     "queries": "Forespørsler til bilen i dag",
     "last_query": "Siste forespørsel til bilen",
     "software": "Programvare",

@@ -127,6 +127,8 @@
     "location": "Standort",
     "login_required": "Anmeldung erforderlich",
     "session_since": "Letzte Anmeldung",
+    "export_login_required": "Anmeldung für den Export erforderlich",
+    "last_export": "Letzter Export",
     "queries": "Anfragen an das Auto heute",
     "last_query": "Letzte Anfrage an das Auto",
     "software": "Software",

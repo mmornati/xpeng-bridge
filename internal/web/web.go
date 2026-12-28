@@ -12,7 +12,6 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
-	"runtime/debug"
 	"strings"
 	"sync"
 	"time"
@@ -20,6 +19,7 @@ import (
 	"github.com/mmornati/xpeng-bridge/internal/bridge"
 	"github.com/mmornati/xpeng-bridge/internal/export"
 	"github.com/mmornati/xpeng-bridge/internal/i18n"
+	"github.com/mmornati/xpeng-bridge/internal/portal"
 	"github.com/mmornati/xpeng-bridge/internal/xpeng"
 )
 
@@ -63,9 +63,10 @@ type Server struct {
 	Done func()
 	// Import adds an export from XPENG to the history, nil without a database.
 	Import func(context.Context, *export.Data) (export.Summary, error)
+	// Portal asks XPENG for the exports, nil without a database.
+	Portal *portal.Portal
 
-	mu        sync.Mutex
-	importing sync.Mutex
+	mu sync.Mutex
 }
 
 func same(a, b string) bool {
@@ -102,6 +103,9 @@ func (s *Server) Handler() http.Handler {
 		}{s.Texts, s.Import != nil})
 	})
 	mux.HandleFunc("POST /api/import", s.addExport)
+	mux.HandleFunc("GET /api/export", s.automatic(nil))
+	mux.HandleFunc("POST /api/export", s.automatic(func(r *http.Request, cookie string) error { return s.Portal.Connect(r.Context(), cookie) }))
+	mux.HandleFunc("POST /api/export/off", s.automatic(func(*http.Request, string) error { return s.Portal.Disconnect() }))
 	mux.HandleFunc("GET /api/fields", func(w http.ResponseWriter, r *http.Request) { reply(w, 200, s.Readings()) })
 	for path, ask := range map[string]func(time.Time) error{"POST /api/ask": s.Ask, "POST /api/ask-full": s.AskFull} {
 		mux.HandleFunc(path, func(w http.ResponseWriter, r *http.Request) {
@@ -156,14 +160,12 @@ func (s *Server) addExport(w http.ResponseWriter, r *http.Request) {
 		refuse(http.StatusNotFound, s.Texts.Page["import_no_database"])
 		return
 	}
-	if !s.importing.TryLock() {
+	done, ok := export.Begin()
+	if !ok {
 		refuse(http.StatusConflict, s.Texts.Page["import_busy"])
 		return
 	}
-	defer s.importing.Unlock()
-	// The rest of the program is small: keep the peak low, and give the memory back.
-	defer debug.FreeOSMemory()
-	defer debug.SetGCPercent(debug.SetGCPercent(20))
+	defer done()
 	r.Body = http.MaxBytesReader(w, r.Body, maxUpload)
 	parts, err := r.MultipartReader()
 	if err != nil {
@@ -193,6 +195,37 @@ func (s *Server) addExport(w http.ResponseWriter, r *http.Request) {
 	}
 	slog.Info("export added", "stretches", sum.Added, "known", sum.Known, "points", sum.Points)
 	reply(w, http.StatusOK, sum)
+}
+
+// automatic runs f, then answers with the state of the automatic exports.
+func (s *Server) automatic(f func(r *http.Request, cookie string) error) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if s.Portal == nil {
+			reply(w, http.StatusNotFound, map[string]string{"error": s.Texts.Page["import_no_database"]})
+			return
+		}
+		if f != nil {
+			var in struct {
+				Cookie string `json:"cookie"`
+			}
+			if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&in); err != nil {
+				reply(w, http.StatusBadRequest, map[string]string{"error": "invalid request"})
+				return
+			}
+			if err := f(r, in.Cookie); err != nil {
+				text := err.Error()
+				switch {
+				case errors.Is(err, portal.ErrCookie):
+					text = s.Texts.Page["auto_wrong_cookie"]
+				case errors.Is(err, portal.ErrSignedOut):
+					text = s.Texts.Page["auto_refused"]
+				}
+				reply(w, http.StatusBadGateway, map[string]string{"error": text})
+				return
+			}
+		}
+		reply(w, http.StatusOK, s.Portal.Status())
+	}
 }
 
 func (s *Server) finished(err error) (any, error) {

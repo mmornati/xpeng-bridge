@@ -19,6 +19,7 @@ import (
 	"github.com/mmornati/xpeng-bridge/internal/bridge"
 	"github.com/mmornati/xpeng-bridge/internal/export"
 	"github.com/mmornati/xpeng-bridge/internal/i18n"
+	"github.com/mmornati/xpeng-bridge/internal/portal"
 	"github.com/mmornati/xpeng-bridge/internal/xpeng"
 )
 
@@ -366,6 +367,56 @@ func TestImport(t *testing.T) {
 	}
 	if w := call("POST", "/api/import", "page-password", file); w.Code != 200 || imports != 1 || !strings.Contains(w.Body.String(), `"added":3`) {
 		t.Fatalf("import: %d %s", w.Code, w.Body)
+	}
+}
+
+func TestAutomaticExport(t *testing.T) {
+	texts, err := i18n.Load("fr")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const cookie = "0123456789abcdef0123456789abcdef"
+	site := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if c, err := r.Cookie("wasxid-xp_website_oversea"); err != nil || c.Value != cookie {
+			_, _ = w.Write([]byte(`{"code":12150008,"data":{}}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"code":2000,"data":{"vehicles":[{"vin":"TESTVIN","vinToken":"token"}]}}`))
+	}))
+	defer site.Close()
+	s := &Server{Texts: texts, PagePassword: "page-password"}
+	h := s.Handler()
+	call := func(method, path, body string, header ...string) (int, string) {
+		r := httptest.NewRequest(method, path, strings.NewReader(body))
+		r.SetBasicAuth("x", "page-password")
+		if len(header) > 0 {
+			r.Header.Set(header[0], header[1])
+		}
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		return w.Code, w.Body.String()
+	}
+	if code, _ := call("GET", "/api/export", ""); code != 404 {
+		t.Fatalf("without a database: %d", code)
+	}
+	s.Portal = portal.New(portal.State{})
+	s.Portal.Site = site.URL
+	s.Portal.Save = func(portal.State) error { return nil }
+	good := `{"cookie":"` + cookie + `"}`
+	if code, _ := call("POST", "/api/export", good, "Sec-Fetch-Site", "cross-site"); code != 403 || s.Portal.Status().On {
+		t.Fatal("another site can connect")
+	}
+	if code, body := call("POST", "/api/export", `{"cookie":"no"}`); code != 502 || !strings.Contains(body, texts.Page["auto_wrong_cookie"]) {
+		t.Errorf("not a cookie: %d %s", code, body)
+	}
+	if code, body := call("POST", "/api/export", `{"cookie":"ffffffffffffffffffffffffffffffff"}`); code != 502 || !strings.Contains(body, "reconnecte-toi") || s.Portal.Status().On {
+		t.Errorf("an old cookie: %d %s", code, body)
+	}
+	if code, body := call("POST", "/api/export", good); code != 200 || !strings.Contains(body, `"on":true`) || strings.Contains(body, cookie) {
+		t.Errorf("connect: %d %s", code, body)
+	}
+	if code, body := call("POST", "/api/export/off", "{}"); code != 200 || !strings.Contains(body, `"on":false`) {
+		t.Errorf("turn off: %d %s", code, body)
 	}
 }
 
