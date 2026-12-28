@@ -296,7 +296,7 @@ func TestPageTexts(t *testing.T) {
 		}
 		js = append(js, b...)
 	}
-	asked := regexp.MustCompile(`'((?:import|setup)_\w+)'|\bt\('(\w+)'`).FindAllStringSubmatch(string(js), -1)
+	asked := regexp.MustCompile(`'((?:import|setup|download)_\w+)'|\bt\('(\w+)'`).FindAllStringSubmatch(string(js), -1)
 	if len(asked) < 10 {
 		t.Fatalf("only %d texts found in the script", len(asked))
 	}
@@ -367,6 +367,44 @@ func TestImport(t *testing.T) {
 	}
 	if w := call("POST", "/api/import", "page-password", file); w.Code != 200 || imports != 1 || !strings.Contains(w.Body.String(), `"added":3`) {
 		t.Fatalf("import: %d %s", w.Code, w.Body)
+	}
+}
+
+func TestDownload(t *testing.T) {
+	texts, err := i18n.Load("en")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := &Server{Texts: texts, PagePassword: "page-password"}
+	h := s.Handler()
+	call := func(query string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest("GET", "/api/download?"+query, nil)
+		r.SetBasicAuth("x", "page-password")
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		return w
+	}
+	if w := call("from=2026-12-01&to=2026-12-01"); w.Code != 404 {
+		t.Errorf("without a database: %d", w.Code)
+	}
+	var asked time.Duration
+	var fail error
+	s.Download = func(_ context.Context, from, to time.Time) (io.ReadCloser, error) {
+		asked = to.Sub(from)
+		return io.NopCloser(strings.NewReader("a,b\n")), fail
+	}
+	if w := call("from=2026-12-01&to=2026-12-02"); w.Code != 200 || w.Body.String() != "a,b\n" || asked != 48*time.Hour-time.Second ||
+		!strings.Contains(w.Header().Get("Content-Disposition"), "xpeng-2026-12-01-2026-12-02.csv") {
+		t.Errorf("two days: %d %s %v", w.Code, w.Body, asked)
+	}
+	for _, query := range []string{"", "from=2026-12-02&to=2026-12-01", "from=x&to=2026-12-01"} {
+		if w := call(query); w.Code != 400 {
+			t.Errorf("%q: %d", query, w.Code)
+		}
+	}
+	fail = export.ErrNoData
+	if w := call("from=2026-12-01&to=2026-12-01"); w.Code != 404 {
+		t.Errorf("nothing there: %d", w.Code)
 	}
 }
 

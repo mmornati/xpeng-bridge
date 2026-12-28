@@ -294,6 +294,9 @@ func run(ctx context.Context, c config) error {
 			}
 			return sum, err
 		}
+		pages.Download = func(ctx context.Context, from, to time.Time) (io.ReadCloser, error) {
+			return export.Download(ctx, c.VMURL, from, to)
+		}
 		if pages.Portal, err = newPortal(c, b, pages.Import); err != nil {
 			return err
 		}

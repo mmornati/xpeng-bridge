@@ -37,6 +37,30 @@ drop.addEventListener('dragover', () => drop.classList.add('over'));
 drop.addEventListener('dragleave', () => drop.classList.remove('over'));
 drop.addEventListener('drop', e => { drop.classList.remove('over'); send(e.dataTransfer.files); });
 
+// The last 30 days, unless the person chooses others.
+const from = document.getElementById('from');
+const to = document.getElementById('to');
+const isoDay = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+to.value = isoDay(new Date());
+from.value = isoDay(new Date(Date.now() - 30 * 86400e3));
+
+document.getElementById('download').addEventListener('submit', async e => {
+  e.preventDefault();
+  const result = document.getElementById('download-status');
+  const address = `/api/download?from=${from.value}&to=${to.value}`;
+  // Only the start of the answer: the file itself goes straight to the disk.
+  const stop = new AbortController();
+  try {
+    const r = await fetch(address, { signal: stop.signal });
+    if (!r.ok) throw new Error((await r.text()).trim());
+    result.textContent = '';
+    location.href = address;
+  } catch (error) {
+    result.textContent = error.message;
+  }
+  stop.abort();
+});
+
 const form = document.getElementById('auto');
 const cookie = document.getElementById('cookie');
 const off = document.getElementById('auto-off');

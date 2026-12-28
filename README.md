@@ -1,24 +1,84 @@
 # xpeng-bridge
 
-A small, read-only bridge from the XPENG cloud to Home Assistant, over MQTT.
-It is one Go program in one container, and it runs outside Home Assistant.
+Your XPENG's data, on your own machine. It is one small Go program in one
+container, and it only reads: it cannot command the car.
 
-It publishes battery, range, odometer, charge state and power, position, doors,
-windows, lock, tyres, cabin temperature, climate, heated seats and sentinel mode,
-the software version with any update waiting, the messages of the XPENG app, and a
-picture of the car. Home Assistant finds them by MQTT discovery. It can also keep a dated history in
-VictoriaMetrics.
+- **For every owner in Europe:** it keeps the driving data that XPENG gives you on
+  request, second by second, in your own database. No other account, no certificate.
+- **If you want more:** it reads the live state of the car (battery, charge,
+  position, doors, tyres, climate, messages...) and sends it to Home Assistant over
+  MQTT.
 
-It can also do less: [add the exports XPENG gives to every owner](#exports-alone)
-to a database, without a second account, the app's certificate or Home Assistant.
+Each part is turned on by itself, on a page in your browser.
 
 > **Unofficial.** This project is not affiliated with, endorsed by or supported
-> by XPENG. It relies on a private API that can change or close at any time, and
+> by XPENG. The live data relies on a private API that can change or close at any time, and
 > XPENG could restrict an account that uses it. Check the terms that apply to
 > you, and use it at your own risk.
 
-Tested with one car, a European G6, on a real drive and real charges. Other
-models may send other values.
+Tested with one car, a European G6, on real drives, charges and exports. Other
+models may send other values, or name the columns of their export differently: the
+page lists those it did not find.
+
+## Install
+
+You need Docker with Compose 2.24 or later. In an empty folder:
+
+    curl -LO https://raw.githubusercontent.com/mmornati/xpeng-bridge/main/compose.yaml
+    docker compose up -d
+    docker compose logs xpeng-bridge
+
+This starts the program and [VictoriaMetrics](https://docs.victoriametrics.com/),
+the database that keeps the history. The logs give a code. Open
+http://localhost:8090: any user name works, and the code is the password. Choose a
+password, keep "Exports and history" on, save, and the program starts again by
+itself.
+
+Then http://localhost:8090/import says how to ask XPENG for your export and where to
+drop it.
+
+The pages only answer on the machine itself. To open them from another one, put
+`PAGE_ADDRESS=` and your server's LAN address in a file named `.env`, on a network
+you trust, and never open them to the internet.
+
+## What it can do
+
+| | What it needs | What you get |
+|---|---|---|
+| Exports and history | an export you ask XPENG for | speed, battery, charging, tyres and driving, second by second, for up to 30 days per export, without the position |
+| Live data | a second XPENG account and the app's certificate | the state of the car, its position and its messages |
+| Home Assistant | an MQTT broker | the entities of what is on |
+
+The program turns on what is configured, on [its setup page](#setup-page) or with
+[variables](#settings). The history of an export is read in the
+database, for example with Grafana: Home Assistant dates an MQTT value when it
+arrives, so it cannot receive the past.
+
+## Using your data
+
+Everything is in VictoriaMetrics, on your machine:
+
+- **CSV**: http://localhost:8090/import downloads any period.
+- **Grafana**: add a Prometheus data source with the address of VictoriaMetrics.
+- **Its own page**: http://localhost:8428/vmui draws a query such as
+  `wican_log_value{param="SOC"}`.
+- **Home Assistant** gets the live data. See [History](#history) for the names.
+
+## Setup page
+
+The page of the first start stays at http://localhost:8090/setup. It turns each part
+on or off, tries it with a "Test" button, and saves. The program then starts again
+by itself, in the same container.
+
+- The settings, the passwords and the certificate are kept in the `data` volume, in
+  `settings.json` and `certs/`. They are not encrypted: only the program can read
+  them, and whoever can read that volume. A saved password is never shown again.
+- A variable wins over the page, which then shows it as locked.
+- If the settings are not complete, only this page runs, and it says why.
+- The page is plain HTTP: what you type there, certificate included, crosses the
+  network as it is. Use it on the machine itself or on a network you trust.
+- Lost the password? Run `docker compose exec xpeng-bridge /xpeng-bridge reset-password`,
+  then `docker compose restart xpeng-bridge`: the logs give a new code.
 
 ## Thanks to xpengtoolkit
 
@@ -47,75 +107,11 @@ We wanted less, with fewer rights:
 
 The container has a read-only file system, no Linux capability and no shell.
 
-## What it can do
+## Live data
 
-| | What it needs | What you get |
-|---|---|---|
-| Exports from XPENG | VictoriaMetrics, and an export you ask XPENG for | speed, battery, charging, tyres and driving, second by second, for up to 30 days per export, without the position |
-| Live data | a second XPENG account and the app's certificate | the state of the car, its position and its messages |
-| Home Assistant | an MQTT broker | the entities of what is on |
+It needs:
 
-The program turns on what is configured, on [its setup page](#setup-page) or with
-[variables](#settings). The history of an export is read in the
-database, for example with Grafana: Home Assistant dates an MQTT value when it
-arrives, so it cannot receive the past.
-
-## Setup page
-
-When nothing is configured, the program starts with a page that asks for what it
-needs. Its logs give a code, which is the password of that page:
-
-    cp .env.example .env
-    mkdir -p certs secrets
-    touch secrets/xpeng_password secrets/login_password
-    docker compose up -d --build
-    docker compose logs xpeng-bridge
-
-Open http://localhost:8090. Any user name works. Choose a password, turn on what you
-want, try it with the "Test" buttons, then save: the program starts again by itself,
-in the same container. The page stays at http://localhost:8090/setup.
-
-- The settings, the passwords and the certificate are kept in the `data` volume, in
-  `settings.json` and `certs/`. They are not encrypted: only the program can read
-  them, and whoever can read that volume. A saved password is never shown again.
-- A variable wins over the page, which then shows it as locked.
-- If the settings are not complete, only this page runs, and it says why.
-- The page is plain HTTP: what you type there, certificate included, crosses the
-  network as it is. Use it on the machine itself or on a network you trust.
-- Lost the password? Run `docker compose exec xpeng-bridge /xpeng-bridge reset-password`,
-  then `docker compose restart xpeng-bridge`: the logs give a new code.
-
-The next two parts do the same by hand.
-
-## Exports alone
-
-This is for owners in Europe, where the Data Act gives them this right. It was only
-tried with the export of a European G6. If another model names its columns
-differently, the page lists those it did not find.
-
-1. Run [VictoriaMetrics](https://docs.victoriametrics.com/), and keep it on a
-   network you trust.
-2. Create the configuration, without any account:
-
-       cp .env.example .env          # then set VM_URL
-       mkdir -p certs secrets
-       touch secrets/xpeng_password
-       openssl rand -hex 12 > secrets/login_password
-       chmod 700 secrets
-       docker compose up -d --build
-
-   On a Linux host the container runs as user 65532, which must be able to read
-   `secrets/`.
-
-3. Open http://localhost:8090. Any user name works; the password is in
-   `secrets/login_password`. The page says how to ask for the export and where to
-   drop it. See [Filling the holes](#filling-the-holes-with-xpengs-export).
-
-The rest of this page is about the live data.
-
-## What you need
-
-- Docker, and an MQTT broker that Home Assistant uses.
+- For Home Assistant, the MQTT broker that it uses.
 - **A second XPENG account**, with the car shared to it from your main account.
   XPENG allows one session per account, so using your own would sign your phone
   out. Do not leave the second account signed in to the XPENG app.
@@ -133,33 +129,13 @@ never put it in an issue.** xpengtoolkit explains
 [how to extract it from your own copy of the app](https://github.com/xpengtoolkit/xpengtoolkit/blob/HEAD/custom_components/xpeng/certs/README.md).
 You need three files: `ca-chain.crt`, `client-cert-0.pem` and `client-key.pem`.
 
-## First login
+### First login
 
-1. Put the three files in `certs/`.
-2. Create the configuration. Type the password of the second account when asked.
-
-       cp .env.example .env          # then set XPENG_EMAIL and MQTT_URL
-       mkdir -p secrets
-       read -rs P && printf %s "$P" > secrets/xpeng_password; unset P
-       openssl rand -hex 12 > secrets/login_password
-       chmod 700 secrets
-
-   On a Linux host the container runs as user 65532, which must be able to read
-   `certs/` and `secrets/`.
-
-3. Check the certificate. This uses no account.
-
-       docker compose run --rm --build xpeng-bridge probe
-
-4. Start it, then open http://localhost:8090. Any user name works; the password
-   is in `secrets/login_password`.
-
-       docker compose up -d
-       docker compose logs -f
-
-The page is plain HTTP and only listens on this machine. If you change the port
-in `compose.yaml` to reach it from elsewhere, keep it on a network you trust, and
-never open it to the internet.
+1. On the [setup page](#setup-page), turn on "Live data", choose the three files and
+   press "Test". This uses no account.
+2. Type the email and the password of the second account, and save.
+3. On http://localhost:8090, log in. XPENG usually asks for a captcha, which you
+   solve there.
 
 **Never delete the `data` volume.** It holds the device id, and a new one looks
 like a new phone to XPENG. **Never run two copies** with the same account: each
@@ -202,6 +178,9 @@ To send one request by hand:
 
 ## Settings
 
+The setup page is enough for most uses. Everything can also be set with variables, in
+a file named `.env` beside `compose.yaml` (see `.env.example`). They win over the page.
+
 | Variable | Default | |
 |---|---|---|
 | `XPENG_EMAIL`, `XPENG_PASSWORD` | | second account; without both, exports alone |
@@ -212,13 +191,28 @@ To send one request by hand:
 | `CAR_MQTT` | `off` | see [Asking the car](#asking-the-car) |
 | `POLL_CLOUD` | `5m` | time between two cloud readings |
 | `POLL_PARKED`, `POLL_ACTIVE` | `1h`, `1m` | passive queries, with `query` |
-| `VM_URL` | | VictoriaMetrics, for the history and the exports |
+| `VM_URL` | | VictoriaMetrics, for the history and the exports: `http://victoriametrics:8428` with this `compose.yaml` |
 | `EXPORT_LOCALE` | `fr-FR` | version of XPENG's website used by the automatic exports |
 | `LANGUAGE` | `en` | see [Languages](#languages) |
 | `CERT_DIR` | `/certs`, else `certs` in the `data` volume | the app's certificate |
 | `TZ` | `Europe/Paris` | must be the car's time zone |
 
 Every password also exists as `NAME_FILE`. An empty file counts as no password.
+To mount the certificate and secret files instead of using the page, add a
+`compose.override.yaml`:
+
+    services:
+      xpeng-bridge:
+        environment:
+          XPENG_PASSWORD_FILE: /run/secrets/xpeng_password
+        secrets: [xpeng_password]
+        volumes: ["./certs:/certs:ro"]
+    secrets:
+      xpeng_password:
+        file: ./secrets/xpeng_password
+
+On a Linux host the container runs as user 65532, which must be able to read them.
+`docker compose run --rm xpeng-bridge probe` checks the certificate.
 
 ## Languages
 
@@ -275,6 +269,9 @@ leave it 256 MB or more. The rest of the time the program uses about 10 MB. To t
 everything back out, call VictoriaMetrics with
 `/api/v1/admin/tsdb/delete_series?match[]={source="xpeng_export"}`.
 
+The `history` volume holds the database. `compose.yaml` keeps it for 100 years:
+VictoriaMetrics alone would drop what is older than a month.
+
 ## Privacy
 
 http://localhost:8090/data lists every field read, with its meaning when
@@ -288,6 +285,7 @@ The `data` volume holds the session and the last position. Treat it as a secret.
 ## Development
 
     go test ./...
+    docker compose -f compose.yaml -f compose.build.yaml up -d --build
 
 The tests use invented values and local servers. They never contact XPENG.
 

@@ -13,7 +13,15 @@
   </label>
   <p id="status" role="status"></p>
   {{else}}<p><strong>{{$t.import_no_database}}</strong></p>{{end}}
-  {{if .Ready}}<h2>{{$t.auto_title}}</h2>
+  {{if .Ready}}<h2>{{$t.download_title}}</h2>
+  <p>{{$t.download_help}}</p>
+  <form id="download">
+    <label>{{$t.download_from}} <input id="from" type="date" required></label>
+    <label>{{$t.download_to}} <input id="to" type="date" required></label>
+    <button>{{$t.download_button}}</button>
+  </form>
+  <p id="download-status" role="status"></p>
+  <h2>{{$t.auto_title}}</h2>
   <p>{{$t.auto_help}}</p>
   <p id="auto-status" role="status"></p>
   <form id="auto">
