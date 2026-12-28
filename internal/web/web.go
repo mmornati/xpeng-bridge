@@ -23,7 +23,7 @@ import (
 	"github.com/mmornati/xpeng-bridge/internal/xpeng"
 )
 
-//go:embed page.html page.js style.css data.html import.html import.js
+//go:embed page.html page.js style.css data.html import.html import.js setup.html setup.js
 var files embed.FS
 
 // The captcha vendor's scripts run in this page, so the page holds no secret
@@ -42,7 +42,8 @@ const importPolicy = dataPolicy + "; script-src 'self'; connect-src 'self'"
 
 var pages = template.Must(template.New("").Option("missingkey=error").Funcs(template.FuncMap{
 	"clock": func(t time.Time) string { return t.Local().Format("2006-01-02 15:04:05") },
-}).ParseFS(files, "page.html", "data.html", "import.html"))
+	"field": setupField,
+}).ParseFS(files, "page.html", "data.html", "import.html", "setup.html"))
 
 // Server is the login page and its small API.
 type Server struct {
@@ -69,6 +70,13 @@ type Server struct {
 	// Portal asks XPENG for the exports, nil without a database.
 	Portal *portal.Portal
 
+	// Setup changes the settings. It may be nil.
+	Setup Setup
+	// SetupOnly serves nothing else: the program waits for its settings.
+	SetupOnly bool
+	// GuessLanguage shows the setup page in the browser's language.
+	GuessLanguage bool
+
 	mu sync.Mutex
 }
 
@@ -80,7 +88,7 @@ func same(a, b string) bool {
 // Handler returns the protected routes.
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
-	for path, name := range map[string]string{"GET /page.js": "page.js", "GET /style.css": "style.css", "GET /import.js": "import.js"} {
+	for path, name := range map[string]string{"GET /page.js": "page.js", "GET /style.css": "style.css", "GET /import.js": "import.js", "GET /setup.js": "setup.js"} {
 		mux.HandleFunc(path, func(w http.ResponseWriter, r *http.Request) { http.ServeFileFS(w, r, files, name) })
 	}
 	show := func(w http.ResponseWriter, page string, data any) {
@@ -89,13 +97,45 @@ func (s *Server) Handler() http.Handler {
 			slog.Warn("page not shown", "page", page, "error", err)
 		}
 	}
+	if s.Setup != nil {
+		s.setupRoutes(mux, show)
+	}
+	if s.SetupOnly {
+		mux.Handle("GET /{$}", http.RedirectHandler("/setup", http.StatusSeeOther))
+	} else {
+		s.importRoutes(mux, show)
+	}
+	var csrf http.CrossOriginProtection
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Security-Policy", policy)
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("Cache-Control", "no-store")
+		if r.URL.Path == "/alive" { // tells the setup page that the program started again
+			reply(w, http.StatusOK, map[string]string{"started": started})
+			return
+		}
+		if _, pw, _ := r.BasicAuth(); !same(pw, s.PagePassword) {
+			w.Header().Set("WWW-Authenticate", `Basic realm="xpeng-bridge"`)
+			text := s.Texts.Page["password_needed"]
+			if s.SetupOnly {
+				text = s.guess(r).Page["setup_code"]
+			}
+			http.Error(w, text, http.StatusUnauthorized)
+			return
+		}
+		csrf.Handler(mux).ServeHTTP(w, r)
+	})
+}
+
+func (s *Server) importRoutes(mux *http.ServeMux, show func(http.ResponseWriter, string, any)) {
 	mux.HandleFunc("GET /import", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Security-Policy", importPolicy)
 		show(w, "import.html", struct {
 			Texts i18n.Texts
 			Ready bool
 			Live  bool
-		}{s.Texts, s.Import != nil, s.Live})
+			Setup bool
+		}{s.Texts, s.Import != nil, s.Live, s.Setup != nil})
 	})
 	mux.HandleFunc("POST /api/import", s.addExport)
 	mux.HandleFunc("GET /api/export", s.automatic(nil))
@@ -106,18 +146,6 @@ func (s *Server) Handler() http.Handler {
 	} else {
 		mux.Handle("GET /{$}", http.RedirectHandler("/import", http.StatusSeeOther))
 	}
-	var csrf http.CrossOriginProtection
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Security-Policy", policy)
-		w.Header().Set("X-Content-Type-Options", "nosniff")
-		w.Header().Set("Cache-Control", "no-store")
-		if _, pw, _ := r.BasicAuth(); !same(pw, s.PagePassword) {
-			w.Header().Set("WWW-Authenticate", `Basic realm="xpeng-bridge"`)
-			http.Error(w, s.Texts.Page["password_needed"], http.StatusUnauthorized)
-			return
-		}
-		csrf.Handler(mux).ServeHTTP(w, r)
-	})
 }
 
 // liveRoutes adds the login and what is read from the car.

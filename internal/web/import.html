@@ -46,6 +46,7 @@
   </ol>
   <p>{{$t.share_warning}}</p>
   <p><a href="/">{{$t.login_link}}</a></p>{{end}}
+  {{if .Setup}}<p><a href="/setup">{{$t.setup_link}}</a></p>{{end}}
 </main>
 {{if .Ready}}<script id="texts" type="application/json">{{$t}}</script>
 <script src="/import.js"></script>{{end}}

@@ -289,14 +289,14 @@ func TestPageTexts(t *testing.T) {
 		t.Fatal(err)
 	}
 	var js []byte
-	for _, name := range []string{"page.js", "import.js"} {
+	for _, name := range []string{"page.js", "import.js", "setup.js"} {
 		b, err := files.ReadFile(name)
 		if err != nil {
 			t.Fatal(err)
 		}
 		js = append(js, b...)
 	}
-	asked := regexp.MustCompile(`'(import_\w+)'|\bt\('(\w+)'`).FindAllStringSubmatch(string(js), -1)
+	asked := regexp.MustCompile(`'((?:import|setup)_\w+)'|\bt\('(\w+)'`).FindAllStringSubmatch(string(js), -1)
 	if len(asked) < 10 {
 		t.Fatalf("only %d texts found in the script", len(asked))
 	}

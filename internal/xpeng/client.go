@@ -76,6 +76,8 @@ type Session struct {
 	RefreshAt  time.Time `json:"refresh_at,omitzero"`
 	// RetryAt is when the program last logged in again by itself.
 	RetryAt time.Time `json:"retry_at,omitzero"`
+	// Account is the email of the account the session belongs to.
+	Account string `json:"account,omitempty"`
 }
 
 // Client talks to the XPENG API for one account. It is safe for concurrent use;

@@ -1,0 +1,67 @@
+{{define "field"}}<label class="field"><span>{{.Label}}</span>
+      <input name="{{.F.Name}}" type="{{.Type}}" value="{{.F.Value}}" autocomplete="{{if eq .Type "password"}}new-password{{else}}off{{end}}" spellcheck="false"
+        placeholder="{{if and (eq .Type "password") .F.Set}}{{.T.setup_saved}}{{else}}{{.Example}}{{end}}"{{if .F.Set}} data-set{{end}}{{if .F.Locked}} disabled{{end}}>
+      <small>{{if .F.Locked}}{{.T.setup_locked}} <code>{{.F.Name}}</code>{{else}}{{.Help}}{{end}}</small></label>{{end}}
+{{- define "choice"}}<label class="field"><span>{{.Label}}</span>
+      {{$v := .F.Value}}<select name="{{.F.Name}}"{{if .F.Locked}} disabled{{end}}>{{range .Options}}<option value="{{.Value}}"{{if eq .Value $v}} selected{{end}}>{{.Name}}</option>{{end}}</select>
+      <small>{{if .F.Locked}}{{.T.setup_locked}} <code>{{.F.Name}}</code>{{else}}{{.Help}}{{end}}</small></label>{{end}}
+{{- $t := .Texts.Page}}{{$f := .Fields}}<!doctype html>
+<html lang="{{$t.lang}}">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{{$t.setup_title}}</title>
+<link rel="stylesheet" href="/style.css">
+<main class="setup">
+  <h1>{{$t.setup_title}}</h1>
+  <p>{{if .First}}{{$t.setup_welcome}}{{else}}{{$t.setup_help}}{{end}}</p>
+  {{if .Problem}}<p class="problem"><strong>{{$t.setup_problem}}</strong><br>{{.Problem}}</p>{{end}}
+  <form id="setup">
+  <section class="card">
+    <h2>{{$t.setup_general}}</h2>
+    {{template "choice" (field $t $f.LANGUAGE "setup_language" .Languages)}}
+    {{template "field" (field $t $f.TZ "setup_zone" "Europe/Paris")}}
+    {{template "field" (field $t $f.LOGIN_PASSWORD "setup_password" "")}}
+  </section>
+  <section class="card" data-module>
+    <h2><label><input type="checkbox" class="switch"{{if or $f.VM_URL.Set .First}} checked{{end}}{{if $f.VM_URL.Locked}} disabled{{end}}> {{$t.setup_exports}}</label></h2>
+    <p>{{$t.setup_exports_help}}</p>
+    <div class="body">
+      {{template "field" (field $t $f.VM_URL "setup_database" "http://192.168.1.10:8428")}}
+      {{template "field" (field $t $f.EXPORT_LOCALE "setup_locale" "fr-FR")}}
+      <p class="test"><button type="button" data-test="database">{{$t.setup_test}}</button> <span role="status"></span></p>
+    </div>
+  </section>
+  <section class="card" data-module>
+    <h2><label><input type="checkbox" class="switch"{{if $f.XPENG_EMAIL.Set}} checked{{end}}{{if $f.XPENG_EMAIL.Locked}} disabled{{end}}> {{$t.setup_live}}</label></h2>
+    <p>{{$t.setup_live_help}}</p>
+    <div class="body">
+      {{if .CertificateLocked}}<p>{{$t.setup_certificate_mounted}}</p>
+      {{else}}<label class="field"><span>{{$t.setup_certificate}}</span>
+      <input id="certificate" type="file" multiple accept=".crt,.pem">
+      <small>{{if .Certificate}}{{$t.setup_certificate_saved}} {{end}}{{$t.setup_certificate_help}}
+        <a href="https://github.com/xpengtoolkit/xpengtoolkit/blob/HEAD/custom_components/xpeng/certs/README.md" rel="noreferrer" target="_blank">xpengtoolkit</a></small></label>{{end}}
+      <p class="test"><button type="button" data-test="certificate">{{$t.setup_test}}</button> <span role="status"></span></p>
+      {{template "field" (field $t $f.XPENG_EMAIL "setup_email" "")}}
+      {{template "field" (field $t $f.XPENG_PASSWORD "setup_account_password" "")}}
+      {{template "field" (field $t $f.XPENG_VIN "setup_vin" "")}}
+      {{template "choice" (field $t $f.CAR_MQTT "setup_stream" .Streams)}}
+    </div>
+  </section>
+  <section class="card" data-module>
+    <h2><label><input type="checkbox" class="switch"{{if $f.MQTT_URL.Set}} checked{{end}}{{if $f.MQTT_URL.Locked}} disabled{{end}}> Home Assistant</label></h2>
+    <p>{{$t.setup_ha_help}}</p>
+    <div class="body">
+      {{template "field" (field $t $f.MQTT_URL "setup_broker" "tcp://192.168.1.10:1883")}}
+      {{template "field" (field $t $f.MQTT_USER "setup_broker_user" "")}}
+      {{template "field" (field $t $f.MQTT_PASSWORD "setup_broker_password" "")}}
+      <p class="test"><button type="button" data-test="broker">{{$t.setup_test}}</button> <span role="status"></span></p>
+    </div>
+  </section>
+  <p><button id="save" class="main">{{$t.setup_save}}</button></p>
+  <p id="status" role="status"></p>
+  </form>
+  {{if not .First}}<p><a href="/">{{$t.setup_back}}</a></p>{{end}}
+</main>
+<script id="texts" type="application/json">{{$t}}</script>
+<script src="/setup.js"></script>
+</html>

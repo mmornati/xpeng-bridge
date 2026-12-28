@@ -28,6 +28,7 @@ type config struct {
 	VMURL                               string
 	ExportLocale                        string
 	Cloud, Parked, Active               time.Duration
+	Zone                                *time.Location // the car's
 }
 
 func env(name, def string) string {
@@ -37,19 +38,31 @@ func env(name, def string) string {
 	return def
 }
 
-// secret reads NAME_FILE, or NAME when there is no file.
-func secret(name string) (string, error) {
-	if p := os.Getenv(name + "_FILE"); p != "" {
-		b, err := os.ReadFile(p)
-		return strings.TrimRight(string(b), "\r\n"), err
+const minPassword = 12
+
+var errDatabaseURL = errors.New("VM_URL must look like http://192.168.1.10:8428")
+
+func checkDatabaseURL(base string) error {
+	if u, err := url.Parse(base); base != "" && (err != nil || u.Host == "" || u.Scheme != "http" && u.Scheme != "https") {
+		return errDatabaseURL
 	}
-	return os.Getenv(name), nil
+	return nil
 }
 
-func loadConfig() (c config, err error) {
+// checkCertificate reports a certificate that the live data needs and cannot use.
+func (c config) checkCertificate() error {
+	if !c.Live {
+		return nil
+	}
+	_, err := xpeng.TLSConfig(c.CertDir, "")
+	return err
+}
+
+// config reads the environment, then the saved settings.
+func (s settings) config() (c config, err error) {
 	var errs []error
 	read := func(name string, required bool) string {
-		v, err := secret(name)
+		v, err := s.secret(name)
 		if err == nil && v == "" && required {
 			err = fmt.Errorf("%s or %s_FILE is required", name, name)
 		}
@@ -57,7 +70,7 @@ func loadConfig() (c config, err error) {
 		return v
 	}
 	every := func(name, def string, least time.Duration) time.Duration {
-		d, err := time.ParseDuration(env(name, def))
+		d, err := time.ParseDuration(s.get(name, def))
 		if err == nil && d < least {
 			err = fmt.Errorf("%s must be at least %s", name, least)
 		}
@@ -66,14 +79,15 @@ func loadConfig() (c config, err error) {
 	}
 	c = config{
 		Email: read("XPENG_EMAIL", false), Password: read("XPENG_PASSWORD", false), PagePassword: read("LOGIN_PASSWORD", true),
-		VIN:     strings.ToUpper(os.Getenv("XPENG_VIN")),
-		MQTTURL: os.Getenv("MQTT_URL"), MQTTUser: os.Getenv("MQTT_USER"), MQTTPassword: read("MQTT_PASSWORD", false),
-		ID: env("MQTT_DEVICE_ID", "car"), CertDir: env("CERT_DIR", "/certs"), DataDir: env("DATA_DIR", "/data"),
-		VMURL: os.Getenv("VM_URL"), ExportLocale: env("EXPORT_LOCALE", "fr-FR"),
-		Listen: env("LISTEN", ":8080"), CarMQTT: env("CAR_MQTT", "off"),
+		VIN:     strings.ToUpper(s.get("XPENG_VIN", "")),
+		MQTTURL: s.get("MQTT_URL", ""), MQTTUser: s.get("MQTT_USER", ""), MQTTPassword: read("MQTT_PASSWORD", false),
+		ID: s.get("MQTT_DEVICE_ID", "car"), DataDir: dataDir(),
+		VMURL: s.get("VM_URL", ""), ExportLocale: s.get("EXPORT_LOCALE", "fr-FR"),
+		Listen: env("LISTEN", ":8080"), CarMQTT: s.get("CAR_MQTT", "off"),
 		Cloud:  every("POLL_CLOUD", "5m", time.Minute),
 		Parked: every("POLL_PARKED", "1h", 10*time.Minute), Active: every("POLL_ACTIVE", "1m", 30*time.Second),
 	}
+	c.CertDir, _ = certDir()
 	c.Live = c.Email != "" || c.Password != ""
 	if c.Live && (c.Email == "" || c.Password == "") {
 		errs = append(errs, errors.New("XPENG_EMAIL and XPENG_PASSWORD go together: set both, or neither to only use exports"))
@@ -81,14 +95,12 @@ func loadConfig() (c config, err error) {
 	if !c.Live && c.VMURL == "" {
 		errs = append(errs, errors.New("nothing to do: set VM_URL to add exports from XPENG, or XPENG_EMAIL and XPENG_PASSWORD to read the car"))
 	}
-	c.Texts, err = i18n.Load(env("LANGUAGE", "en"))
+	c.Texts, err = i18n.Load(s.get("LANGUAGE", "en"))
 	errs = append(errs, err)
-	if len(c.PagePassword) > 0 && len(c.PagePassword) < 12 {
-		errs = append(errs, errors.New("LOGIN_PASSWORD must have at least 12 characters"))
+	if len(c.PagePassword) > 0 && len(c.PagePassword) < minPassword {
+		errs = append(errs, fmt.Errorf("LOGIN_PASSWORD must have at least %d characters", minPassword))
 	}
-	if u, err := url.Parse(c.VMURL); c.VMURL != "" && (err != nil || u.Host == "" || u.Scheme != "http" && u.Scheme != "https") {
-		errs = append(errs, errors.New("VM_URL must look like http://192.168.1.10:8428"))
-	}
+	errs = append(errs, checkDatabaseURL(c.VMURL))
 	if !regexp.MustCompile(`^[a-z]{2}-[A-Z]{2}$`).MatchString(c.ExportLocale) {
 		errs = append(errs, errors.New("EXPORT_LOCALE must look like fr-FR"))
 	}
@@ -97,6 +109,9 @@ func loadConfig() (c config, err error) {
 	}
 	if strings.ContainsAny(c.ID, "/+# ") {
 		errs = append(errs, errors.New("MQTT_DEVICE_ID must not contain / + # or spaces"))
+	}
+	if c.Zone, err = time.LoadLocation(s.get("TZ", "Europe/Paris")); err != nil {
+		errs = append(errs, errors.New("TZ must look like Europe/Paris"))
 	}
 	return c, errors.Join(errs...)
 }

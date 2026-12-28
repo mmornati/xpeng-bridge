@@ -45,8 +45,10 @@ func main() {
 			run = ask
 		case "ask-full":
 			run = askFull
+		case "reset-password":
+			run = resetPassword
 		default:
-			fmt.Fprintln(os.Stderr, "usage: xpeng-bridge [probe|fields|ask|ask-full]")
+			fmt.Fprintln(os.Stderr, "usage: xpeng-bridge [probe|fields|ask|ask-full|reset-password]")
 			os.Exit(2)
 		}
 	}
@@ -56,16 +58,25 @@ func main() {
 	}
 }
 
-// probe checks the certificates against both XPENG servers. It uses no account.
+// probe checks the certificate against XPENG's servers. It uses no account.
 func probe() error {
-	dir := env("CERT_DIR", "/certs")
+	dir, _ := certDir()
+	lines, err := checkServers(dir)
+	for _, l := range lines {
+		fmt.Println(l)
+	}
+	return err
+}
+
+// checkServers opens a connection to both XPENG servers with the certificate.
+func checkServers(dir string) (lines []string, err error) {
 	api, _ := url.Parse(xpeng.BaseURL)
 	var errs []error
 	for _, addr := range []string{api.Host + ":443", broker} {
 		host, _, _ := net.SplitHostPort(addr)
 		cfg, err := xpeng.TLSConfig(dir, host)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		c, err := tls.DialWithDialer(&net.Dialer{Timeout: 15 * time.Second}, "tcp", addr, cfg)
 		if err != nil {
@@ -73,18 +84,22 @@ func probe() error {
 			continue
 		}
 		s := c.ConnectionState()
-		fmt.Printf("%s: OK, %s, %s, certificate until %s\n", addr, tls.VersionName(s.Version),
-			tls.CipherSuiteName(s.CipherSuite), s.PeerCertificates[0].NotAfter.Format(time.DateOnly))
+		lines = append(lines, fmt.Sprintf("%s: OK, %s, %s, certificate until %s", addr, tls.VersionName(s.Version),
+			tls.CipherSuiteName(s.CipherSuite), s.PeerCertificates[0].NotAfter.Format(time.DateOnly)))
 		c.Close()
 	}
-	return errors.Join(errs...)
+	return lines, errors.Join(errs...)
 }
 
 var private = regexp.MustCompile(`(^|[._])((?i:vin|lat|latitude|lon|longitude|uid|phone|address|email|token|id))([._]|$)|[a-z](Id|Vin|Uid|Phone|Email|Token|Address)$`)
 
 // local calls the running container's own API.
 func local(method, path string, out any) error {
-	pw, err := secret("LOGIN_PASSWORD")
+	saved, err := loadSettings()
+	if err != nil {
+		return err
+	}
+	pw, err := saved.secret("LOGIN_PASSWORD")
 	if err != nil {
 		return err
 	}
@@ -231,20 +246,38 @@ func pick(list []xpeng.Vehicle, vin string) (xpeng.Vehicle, error) {
 }
 
 func serve() error {
-	c, err := loadConfig()
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	s, err := loadSettings()
 	if err != nil {
 		return err
 	}
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
-	return run(ctx, c)
+	c, err := s.config()
+	if err = errors.Join(err, c.checkCertificate()); err != nil {
+		err = serveSetup(ctx, s, err)
+	} else {
+		time.Local = c.Zone
+		err = run(ctx, c)
+	}
+	if !errors.Is(err, errRestart) {
+		return err
+	}
+	slog.Info("starting again with the new settings")
+	self, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	// The same process starts over. If it cannot, it ends and Docker starts it.
+	return syscall.Exec(self, os.Args, os.Environ())
 }
 
 // run starts what the configuration turns on: the car's live data, the exports
 // from XPENG, or both.
 func run(ctx context.Context, c config) error {
+	ctx, cancel := context.WithCancelCause(ctx)
+	defer cancel(nil)
 	b := &bridge.Bridge{ID: c.ID, Texts: c.Texts, Live: c.Live, Exports: c.VMURL != "", Stalled: make(chan struct{}, 1)}
-	pages := &web.Server{PagePassword: c.PagePassword, Texts: c.Texts, Live: c.Live}
+	pages := &web.Server{PagePassword: c.PagePassword, Texts: c.Texts, Live: c.Live, Setup: &setup{restart: func() { cancel(errRestart) }}}
 	var car *live
 	var err error
 	if c.Live {
@@ -266,28 +299,20 @@ func run(ctx context.Context, c config) error {
 		}
 		go pages.Portal.Run(ctx)
 	}
-	srv := &http.Server{Addr: c.Listen, ReadHeaderTimeout: 10 * time.Second, Handler: pages.Handler()}
-	failed := make(chan error, 1)
-	go func() { failed <- srv.ListenAndServe() }()
 	slog.Info("pages ready", "listen", c.Listen, "live", c.Live, "exports", c.VMURL != "")
-
+	var work func(context.Context, <-chan error) error
 	if car != nil {
-		err = car.run(ctx, failed)
-	} else {
-		select {
-		case err = <-failed:
-		case <-ctx.Done():
-		}
+		work = car.run
 	}
-	if err != nil {
+	err = serveUntil(ctx, c.Listen, pages.Handler(), work)
+	if err != nil && !errors.Is(err, errRestart) {
 		return err
 	}
-	_ = srv.Close()
 	if b.HA != nil {
 		b.HA.Publish(bridge.BridgeTopic(c.ID), 1, true, "offline").WaitTimeout(2 * time.Second)
 		b.HA.Disconnect(250)
 	}
-	return nil
+	return err
 }
 
 // live reads the car through the API of the XPENG app.
@@ -305,6 +330,15 @@ func newLive(c config, b *bridge.Bridge, pages *web.Server) (*live, error) {
 	session, err := st.load()
 	if err != nil {
 		return nil, err
+	}
+	if !strings.EqualFold(session.Account, c.Email) {
+		if session.Account != "" { // another account now: its login starts afresh, on the same device
+			session = xpeng.Session{DeviceID: session.DeviceID}
+		}
+		session.Account = c.Email
+		if err := st.save(session); err != nil {
+			return nil, err
+		}
 	}
 	h, err := httpClient(c.CertDir)
 	if err != nil {

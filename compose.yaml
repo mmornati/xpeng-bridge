@@ -10,7 +10,6 @@ services:
       - "127.0.0.1:8090:8080"
     env_file: .env
     environment:
-      TZ: ${TZ:-Europe/Paris}
       XPENG_PASSWORD_FILE: /run/secrets/xpeng_password
       LOGIN_PASSWORD_FILE: /run/secrets/login_password
     secrets: [xpeng_password, login_password]

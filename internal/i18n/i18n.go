@@ -23,6 +23,7 @@ type Texts struct {
 	Values   map[string]string `json:"values"`   // what a value means
 	Entities map[string]string `json:"entities"` // names that differ from the field's
 	Page     map[string]string `json:"page"`
+	Code     string            `json:"-"` // the language asked for
 }
 
 // Languages lists the codes that Load accepts.
@@ -39,7 +40,7 @@ func Load(lang string) (Texts, error) {
 	if !slices.Contains(Languages(), lang) {
 		return Texts{}, fmt.Errorf("LANGUAGE must be one of %s", strings.Join(Languages(), ", "))
 	}
-	t := Texts{}
+	t := Texts{Code: lang}
 	for _, code := range []string{fallback, lang} { // the second adds to the maps of the first
 		b, err := files.ReadFile(code + ".json")
 		if err != nil {
