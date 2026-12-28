@@ -26,6 +26,7 @@ type Check struct {
 	others      map[string]*filled // the columns that are not used
 	foreign     []string           // the files without a time, by their columns
 	problems    []string
+	broken      bool // a file that an import refuses
 }
 
 type filled struct{ rows, values int }
@@ -51,6 +52,9 @@ type Result struct {
 	// Missing and Unusable are names of columns.
 	Missing  []string `json:"missing"`
 	Unusable []string `json:"unusable"`
+	// Refused says why an import would add nothing: "time", "number", "file" or
+	// "odometer". Data.Add and Import refuse the same.
+	Refused []string `json:"refused"`
 	// Report is in Markdown and in English, for an issue.
 	Report string `json:"report"`
 }
@@ -59,6 +63,7 @@ type Result struct {
 func (c *Check) Add(name string, r io.Reader) error {
 	err := eachCSV(name, r, c.addCSV)
 	if errors.Is(err, ErrNotExport) {
+		c.broken = true
 		c.problems = append(c.problems, "a ZIP that cannot be opened")
 		return nil
 	}
@@ -95,6 +100,7 @@ func (c *Check) addCSV(r io.Reader) error {
 	c.files++
 	head, err := rows.Read()
 	if err != nil {
+		c.broken = true
 		c.problems = append(c.problems, fmt.Sprintf("file %d is empty or not a CSV file", c.files))
 		return nil
 	}
@@ -149,6 +155,7 @@ func (c *Check) addCSV(r io.Reader) error {
 			if errors.Is(err, csv.ErrFieldCount) {
 				why = "another number of columns than in the first line"
 			}
+			c.broken = true
 			c.problems = append(c.problems, fmt.Sprintf("file %d stops at row %d: %s", c.files, row, why))
 			return nil
 		}
@@ -249,9 +256,26 @@ func most[K comparable](counts map[K]int) (value K, count int) {
 	return value, count
 }
 
+func (c *Check) refused() []string {
+	list := []string{}
+	if c.badTimes > 0 {
+		list = append(list, "time")
+	}
+	if slices.ContainsFunc(c.readings[:], func(r reading) bool { return r.text > 0 }) {
+		list = append(list, "number")
+	}
+	if c.broken {
+		list = append(list, "file")
+	}
+	if c.readings[odometer].used == 0 {
+		list = append(list, "odometer")
+	}
+	return list
+}
+
 // Result closes the check.
 func (c *Check) Result() Result {
-	res := Result{Total: int(quantities), Missing: []string{}, Unusable: []string{}}
+	res := Result{Total: int(quantities), Missing: []string{}, Unusable: []string{}, Refused: c.refused()}
 	var table, b strings.Builder
 	for i := range c.readings {
 		q, r, name := quantity(i), &c.readings[i], columns[i].name
@@ -288,6 +312,9 @@ func (c *Check) Result() Result {
 	}
 
 	fmt.Fprintf(&b, "- Model in the export: %s\n", cmp.Or(strings.Join(slices.Sorted(maps.Keys(c.models)), ", "), "none"))
+	if len(res.Refused) > 0 {
+		fmt.Fprintf(&b, "- **An import refuses this export**, because of: %s\n", strings.Join(res.Refused, ", "))
+	}
 	fmt.Fprintf(&b, "- Quantities that work: %d of %d\n", res.Working, res.Total)
 	fmt.Fprintf(&b, "- Files: %d, rows: %d\n", c.files, c.rows)
 	if step, n := most(c.steps); n > 0 {

@@ -48,6 +48,9 @@ by('add')?.addEventListener('click', async () => {
   by('add').disabled = true; // until other files are chosen: the database shows what it got a little later
 });
 
+// Why an import would refuse the files, as the check names it.
+const refusals = { time: 'check_time', number: 'check_number', file: 'check_file', odometer: 'check_odometer' };
+
 let found = '';
 const about = { Car: by('car'), Software: by('software'), Country: by('country') };
 
@@ -63,7 +66,8 @@ for (const e of Object.values(about)) e.addEventListener('input', write);
 by('check').addEventListener('click', async () => {
   const answer = await send('/api/check', 'check_running', 'check_failed');
   if (!answer) return;
-  const lines = [t(!answer.working ? 'check_none' : answer.working === answer.total ? 'check_all' : 'check_part', answer)];
+  const lines = answer.refused.length ? [t('check_refused'), ...answer.refused.map(why => t(refusals[why]))] : [];
+  lines.push(t(!answer.working ? 'check_none' : answer.refused.length ? 'check_found' : answer.working === answer.total ? 'check_all' : 'check_part', answer));
   if (answer.working && answer.missing.length) lines.push(t('check_missing', { list: answer.missing.join(', ') }));
   if (answer.unusable.length) lines.push(t('check_unusable', { list: answer.unusable.join(', ') }));
   say(lines);

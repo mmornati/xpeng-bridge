@@ -57,3 +57,39 @@ func TestCheckWrongFiles(t *testing.T) {
 		t.Errorf("%s", res.Report)
 	}
 }
+
+// The check must never promise what an import refuses, nor the reverse.
+func TestCheckAgreesWithImport(t *testing.T) {
+	const head = "timer,cdcu_totalodometer,esp_vehspd\n"
+	const row = "1795999980,33000,50\n"
+	db, _ := fakeDB(t, nil)
+	defer db.Close()
+	for _, c := range []struct{ name, text, refused string }{
+		{"a.csv", head + row, ""},
+		{"a.csv", head + row + "2026-12-01 10:00:00,33000,50\n", "time"},
+		{"a.csv", head + "1795999980000,33000,50\n", "time"},
+		{"a.csv", head + "1795999980,33000,\"50,5\"\n", "number"},
+		{"a.csv", head + row + "1795999981\n", "file"},
+		{"a.csv", "", "file odometer"},
+		{"a.zip", "no", "file odometer"},
+		{"a.csv", head + "1795999980,0,50\n", "odometer"},
+		{"a.csv", "timer,odo\n1795999980,33000\n", "odometer"},
+		{"a.csv", "name,place\nx,y\n", "odometer"},
+	} {
+		check, data := &Check{}, &Data{}
+		if err := check.Add(c.name, strings.NewReader(c.text)); err != nil {
+			t.Fatal(err)
+		}
+		res := check.Result()
+		if got := strings.Join(res.Refused, " "); got != c.refused || strings.Contains(res.Report, "refuses this export") != (c.refused != "") {
+			t.Errorf("%q: refused for %q, not %q", c.text, got, c.refused)
+		}
+		err := data.Add(c.name, strings.NewReader(c.text))
+		if err == nil {
+			_, err = Import(t.Context(), db.URL, data)
+		}
+		if (err != nil) != (c.refused != "") {
+			t.Errorf("%q: the import says %v", c.text, err)
+		}
+	}
+}

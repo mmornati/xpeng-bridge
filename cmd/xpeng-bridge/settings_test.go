@@ -122,6 +122,15 @@ func TestFirstStart(t *testing.T) {
 	if code, body := call("GET", "/", m[1], ""); code != 200 || !strings.Contains(body, `id="setup"`) || strings.Contains(body, "class=\"problem\"") {
 		t.Fatalf("setup page: %d %s", code, body)
 	}
+	if code, body := call("GET", "/import", m[1], ""); code != 200 || !strings.Contains(body, `id="check"`) || strings.Contains(body, `id="add"`) {
+		t.Fatalf("no check before the settings: %d %s", code, body)
+	}
+	if code, body := call("POST", "/api/check", m[1], ""); code != 400 { // no files, but it answers
+		t.Fatalf("check before the settings: %d %s", code, body)
+	}
+	if code, _ := call("POST", "/api/import", m[1], ""); code == 200 {
+		t.Fatal("an import before the settings")
+	}
 	if code, body := call("POST", "/api/setup", m[1], `{"values":{"LOGIN_PASSWORD":"short"}}`); code != 400 || !strings.Contains(body, "12") || !strings.Contains(body, "nothing to do") {
 		t.Fatalf("incomplete settings: %d %s", code, body)
 	}

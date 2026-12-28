@@ -341,7 +341,7 @@ func TestImport(t *testing.T) {
 		return w
 	}
 	const file = "timer,cdcu_totalodometer\n1795999980,33000\n"
-	if w := call("GET", "/import", "page-password", ""); w.Code != 200 || !strings.Contains(w.Body.String(), "VM_URL") || strings.Contains(w.Body.String(), `id="add"`) || strings.Contains(w.Body.String(), "history.js") {
+	if w := call("GET", "/import", "page-password", ""); w.Code != 200 || !strings.Contains(w.Body.String(), "Sans base") || strings.Contains(w.Body.String(), `id="add"`) || strings.Contains(w.Body.String(), "history.js") {
 		t.Fatalf("page without a database: %d %s", w.Code, w.Body)
 	}
 	if w := call("POST", "/api/import", "page-password", file); w.Code != 404 {
