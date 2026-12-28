@@ -9,6 +9,16 @@ import (
 	"path/filepath"
 )
 
+// PublicTLSConfig is for the one XPENG server that has a public certificate. It
+// also offers the app's certificate, as the app does.
+func PublicTLSConfig(dir string) (*tls.Config, error) {
+	cert, err := tls.LoadX509KeyPair(filepath.Join(dir, "client-cert-0.pem"), filepath.Join(dir, "client-key.pem"))
+	if err != nil {
+		return nil, fmt.Errorf("client certificate: %w", err)
+	}
+	return &tls.Config{MinVersion: tls.VersionTLS12, Certificates: []tls.Certificate{cert}}, nil
+}
+
 // TLSConfig loads the app's client certificate and trusts only the XPENG CA.
 //
 // Go never matches a host against the certificate's common name, while the

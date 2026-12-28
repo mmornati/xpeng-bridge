@@ -69,6 +69,8 @@ type Bridge struct {
 	since      time.Time
 	software   *Software // nil until known
 	picture    []byte
+	message    *Message        // the last one sent
+	known      map[string]bool // ids already seen; nil before the first list
 }
 
 // Snapshot is what the bridge knows. It holds the car's position.
@@ -128,6 +130,7 @@ func (b *Bridge) Announce() {
 	b.publishSession()
 	b.publishState()
 	b.publishExtras()
+	b.publishMessage()
 	b.newDay(time.Now())
 	b.publishQueries()
 }

@@ -28,6 +28,7 @@ type fake struct {
 	trusted                 bool // no captcha for this device
 	refreshes, logins       int
 	denied                  int    // code that refuses the software version
+	messages                any    // vehicle messages
 	offered                 string // software update waiting
 	access, refresh, secret string
 }
@@ -141,6 +142,12 @@ func (f *fake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		out(200, 200, map[string]any{"upgradeId": 7, "osVersion": f.offered})
+	case "/v3/app/notification/page":
+		if strings.Contains(string(body), "XPMOBILE-VEH") && strings.Contains(string(body), `"uid":"42"`) {
+			out(200, 200, f.messages)
+			return
+		}
+		out(200, 200, []any{})
 	default:
 		f.t.Errorf("unexpected call to %s", r.URL.Path)
 	}
@@ -331,5 +338,38 @@ func TestSoftware(t *testing.T) {
 		if _, err := c.Vehicles(); err != nil {
 			t.Fatalf("after a refusal with %d: %v", f.denied, err)
 		}
+	}
+}
+
+func TestMessages(t *testing.T) {
+	f := newFake(t)
+	f.trusted = true
+	api := httptest.NewServer(f)
+	defer api.Close()
+	c, err := xpeng.NewClient(api.Client(), xpeng.Session{DeviceID: f.device}, func(xpeng.Session) error { return nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.Base = api.URL
+	if err := c.Login("a@b.test", "synthetic", ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.ListMessages(); err == nil {
+		t.Fatal("messages without a client for them")
+	}
+	c.Messages, c.MessagesBase = api.Client(), api.URL
+	if list, err := c.ListMessages(); err != nil || len(list) != 0 {
+		t.Fatalf("no message: %v %v", list, err)
+	}
+	f.messages = []map[string]any{
+		{"id": "2", "createTime": "2026-10-27 10:05:20.0000", "messageContent": `{"msgContent":{"title":"T","description":"<p>a &amp; b<br/>c</p>"}}`},
+		{"id": "1", "createTime": "2026-10-26 10:05:20.0000", "messageContent": "not JSON"},
+	}
+	list, err := c.ListMessages()
+	if err != nil || len(list) != 2 {
+		t.Fatalf("messages: %v %v", list, err)
+	}
+	if list[0].Text != "not JSON" || list[1] != (xpeng.Message{ID: "2", Category: "XPMOBILE-VEH", Time: "2026-10-27 10:05:20", Title: "T", Text: "a & b\nc"}) {
+		t.Fatalf("messages: %+v", list)
 	}
 }
