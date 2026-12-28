@@ -24,6 +24,7 @@ import (
 
 	mqtt "github.com/eclipse/paho.mqtt.golang"
 
+	"github.com/mmornati/xpeng-bridge/grafana"
 	"github.com/mmornati/xpeng-bridge/internal/bridge"
 	"github.com/mmornati/xpeng-bridge/internal/export"
 	"github.com/mmornati/xpeng-bridge/internal/portal"
@@ -45,10 +46,12 @@ func main() {
 			run = ask
 		case "ask-full":
 			run = askFull
+		case "grafana-files":
+			run = grafanaFiles
 		case "reset-password":
 			run = resetPassword
 		default:
-			fmt.Fprintln(os.Stderr, "usage: xpeng-bridge [probe|fields|ask|ask-full|reset-password]")
+			fmt.Fprintln(os.Stderr, "usage: xpeng-bridge [probe|fields|ask|ask-full|reset-password|grafana-files folder]")
 			os.Exit(2)
 		}
 	}
@@ -56,6 +59,14 @@ func main() {
 		slog.Error("stopped", "error", err)
 		os.Exit(1)
 	}
+}
+
+// grafanaFiles writes the dashboards in a folder that Grafana reads.
+func grafanaFiles() error {
+	if len(os.Args) != 3 {
+		return errors.New("grafana-files needs the folder to write to")
+	}
+	return grafana.Write(os.Args[2])
 }
 
 // probe checks the certificate against XPENG's servers. It uses no account.

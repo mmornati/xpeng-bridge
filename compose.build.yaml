@@ -4,3 +4,5 @@ services:
   xpeng-bridge:
     image: xpeng-bridge:local
     build: .
+  grafana-files:
+    image: xpeng-bridge:local
