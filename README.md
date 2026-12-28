@@ -120,6 +120,10 @@ sent, or a cloud reading that shows it moved or charged. It sends at most 1200
 full requests a day, and Home Assistant shows the count. Because it needs that
 proof, the first minutes of a drive can be missing.
 
+XPENG's stream can stay open and deliver nothing. When two full requests in a
+row get no answer, the program opens a new stream, at most every 10 minutes, and
+sends one request to see whether it helped. It never does so for a parked car.
+
 To send one request by hand:
 
     docker compose exec xpeng-bridge /xpeng-bridge ask        # passive
