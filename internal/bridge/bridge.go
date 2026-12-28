@@ -46,6 +46,9 @@ type Bridge struct {
 	Save func(Snapshot) error
 	// History keeps the values over time. It may be nil.
 	History *History
+	// Stalled asks for a new car stream when an awake car no longer answers.
+	// It needs a buffer of one. It may be nil.
+	Stalled chan struct{}
 
 	mu         sync.Mutex
 	state      State
@@ -59,6 +62,7 @@ type Bridge struct {
 	driving    bool      // the car last said it was in gear
 	arrived    time.Time // when it then went to P; zero once followed up
 	silent     int       // full queries without an answer
+	restarted  time.Time // when a new stream was last asked for
 	queries    int       // full queries sent on day
 	day        string
 	seq        int
