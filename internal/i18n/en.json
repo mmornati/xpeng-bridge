@@ -161,6 +161,7 @@
     "message": "Last XPENG message"
   },
   "page": {
+    "lang": "en",
     "login_title": "XPENG login",
     "loading": "Loading…",
     "log_in": "Log in",

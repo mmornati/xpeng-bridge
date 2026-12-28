@@ -46,6 +46,9 @@ func TestLanguagesMatchEnglish(t *testing.T) {
 			}
 		}
 		for section, texts := range en {
+			if lang != "fr" && (section == "notes" || section == "page") {
+				continue // the pages may stay in English
+			}
 			for key := range texts {
 				if got[section][key] == "" {
 					t.Errorf("%s: %s %s is missing", lang, section, key)

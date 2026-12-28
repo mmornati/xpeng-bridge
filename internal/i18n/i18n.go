@@ -15,9 +15,9 @@ var files embed.FS
 
 const fallback = "en"
 
-// Texts is one language, with English where a text is missing.
+// Texts is one language, with English where a text is missing. Page.lang is the
+// language of the pages: English too when a file does not translate them.
 type Texts struct {
-	Lang     string            `json:"-"`
 	Fields   map[string]string `json:"fields"`   // names, by path of the field
 	Notes    map[string]string `json:"notes"`    // remarks, by path of the field
 	Values   map[string]string `json:"values"`   // what a value means
@@ -39,7 +39,7 @@ func Load(lang string) (Texts, error) {
 	if !slices.Contains(Languages(), lang) {
 		return Texts{}, fmt.Errorf("LANGUAGE must be one of %s", strings.Join(Languages(), ", "))
 	}
-	t := Texts{Lang: lang}
+	t := Texts{}
 	for _, code := range []string{fallback, lang} { // the second adds to the maps of the first
 		b, err := files.ReadFile(code + ".json")
 		if err != nil {

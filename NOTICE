@@ -1,5 +1,7 @@
 The XPENG protocol code is ported from xpengtoolkit
-(https://github.com/xpengtoolkit/xpengtoolkit), under the MIT License below.
+(https://github.com/xpengtoolkit/xpengtoolkit), and many names in
+internal/i18n/{de,nl,sv,da,nb,sk}.json are taken from its translations, under the
+MIT License below.
 
 MIT License
 
