@@ -1,0 +1,48 @@
+name: Something does not work
+description: An error, a wrong value, or a page that does not do what it says.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **This issue is public.** Remove any VIN, position, email, password, token, cookie or certificate from the text and the images.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happens
+      description: And what you expected. Say how to see it again, if you know.
+    validations:
+      required: true
+  - type: dropdown
+    id: part
+    attributes:
+      label: Which part
+      multiple: true
+      options:
+        - Install or setup page
+        - Exports and import
+        - Live data
+        - Home Assistant
+        - Grafana or CSV
+        - Something else
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: "`docker compose exec xpeng-bridge /xpeng-bridge version`"
+      placeholder: 0.1.0
+    validations:
+      required: true
+  - type: input
+    id: car
+    attributes:
+      label: Car and country
+      placeholder: G6 AWD 2025, France
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: "`docker compose logs --tail 100 xpeng-bridge`. Read them before you paste them."
+      render: text

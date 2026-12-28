@@ -60,7 +60,7 @@ function write() {
   const clean = e => e.value.replace(/[`<>@#|[\]\s]+/g, ' ').trim() || '?';
   by('report').value = Object.entries(about).map(([name, e]) => `- ${name}: ${clean(e)}\n`).join('') + found;
   const title = `Compatibility: ${clean(about.Car)}`;
-  by('issue').href = `https://github.com/mmornati/xpeng-bridge/issues/new?title=${encodeURIComponent(title)}`;
+  by('issue').href = `https://github.com/mmornati/xpeng-bridge/issues/new?template=compatibility.yml&title=${encodeURIComponent(title)}`;
 }
 for (const e of Object.values(about)) e.addEventListener('input', write);
 

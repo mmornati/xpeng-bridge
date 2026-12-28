@@ -155,7 +155,7 @@ installation, or take it out before you add yours: see [History](#history).
 
 **You drive another model?** Choose your export on the import page and press "Check the
 compatibility". It adds nothing and works without a database. It writes a report to paste
-in an [issue](https://github.com/mmornati/xpeng-bridge/issues/new), without VIN, date,
+in an [issue](https://github.com/mmornati/xpeng-bridge/issues/new?template=compatibility.yml), without VIN, date,
 position, mileage or speed. The issue is public: read the report before you post it.
 
 ## Using your data
@@ -461,6 +461,12 @@ We wanted less, with fewer rights:
 
 The container has a read-only file system, no Linux capability and no shell.
 
+## Contributing
+
+Reports from other models, bug reports, translations and code are welcome:
+[CONTRIBUTING.md](CONTRIBUTING.md) says how, and what never to post. Report a security problem
+privately, see [SECURITY.md](SECURITY.md).
+
 ## Development
 
     go test ./...
@@ -475,4 +481,4 @@ tag and the release, with the merged pull requests as notes.
 ## License
 
 MIT, see `LICENSE`. The code ported from xpengtoolkit keeps its own notice in
-`NOTICE`.
+`NOTICE`. The image holds these and the licenses of the Go libraries in `/licenses`.

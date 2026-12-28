@@ -1,0 +1,22 @@
+name: Does it work with my car?
+description: Send the report of the import page, whether it works or not.
+title: "Compatibility: "
+labels: [compatibility]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        On the import page (http://localhost:8090/import), choose your export, press "Check the compatibility", then "Copy the report". This adds nothing to your history.
+        **This issue is public.** The report has no VIN, date, position, mileage or speed: read it before you post it.
+  - type: textarea
+    id: report
+    attributes:
+      label: Report
+      description: Paste it here. The model, the software version and the country are in it if you filled them in.
+    validations:
+      required: true
+  - type: textarea
+    id: more
+    attributes:
+      label: Anything else
+      description: Something that looks wrong in the dashboards, or how the live data works, if you use it.
