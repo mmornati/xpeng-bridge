@@ -183,3 +183,30 @@ func TestARestartKeepsTheProofOfACharge(t *testing.T) {
 		t.Fatalf("every %s half an hour later", got)
 	}
 }
+
+func TestAStalledStreamIsReplaced(t *testing.T) {
+	sent := make(chan []byte, 100)
+	b := &Bridge{state: State{}, readings: readings{}, car: fakeCar{sent: sent}, uid: "1", vin: "V", Stalled: make(chan struct{}, 1)}
+	start := time.Now()
+	step := func(seconds, wantSent int, wantRestart bool) {
+		t.Helper()
+		b.followOnce(start.Add(time.Duration(seconds) * time.Second))
+		if len(sent) != wantSent || len(b.Stalled) == 1 != wantRestart {
+			t.Fatalf("after %d s: %d queries, restart %v", seconds, len(sent), len(b.Stalled) == 1)
+		}
+	}
+	step(0, 0, false) // parked: never a restart, never a query
+	b.moved = start
+	step(1, 1, false)
+	step(31, 2, false)
+	step(40, 2, false) // the second query may still be answered
+	step(61, 2, true)
+	<-b.Stalled
+	step(66, 3, false) // does the new stream deliver?
+	step(120, 3, false)
+	b.OnFrame([]byte(`{"service_type":19,"msg_type":1,"msg_content":{"code":200,"instant":{"drive":{"shift_state":1}}}}`))
+	step(125, 4, false) // it does: back to the normal pace
+
+	b.silent, b.moved = stalled, start.Add(12*time.Minute)
+	step(12*60, 4, true) // a later stall is seen too
+}
