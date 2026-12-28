@@ -189,7 +189,9 @@ written with the label `source="xpeng_export"`:
   `xpeng_log_value`. A minute that has them already is skipped.
 
 XPENG rounds the state of charge to one percent. Between two changes it is worked
-out from the battery current. The files are read in memory and not kept. To take
+out from the battery current. The files are read in memory and not kept:
+an import of 30 days takes about 120 MB, so if you limit the container's memory,
+leave it 256 MB or more. The rest of the time the program uses about 10 MB. To take
 everything back out, call VictoriaMetrics with
 `/api/v1/admin/tsdb/delete_series?match[]={source="xpeng_export"}`.
 

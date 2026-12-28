@@ -12,6 +12,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"runtime/debug"
 	"strings"
 	"sync"
 	"time"
@@ -160,6 +161,9 @@ func (s *Server) addExport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer s.importing.Unlock()
+	// The rest of the program is small: keep the peak low, and give the memory back.
+	defer debug.FreeOSMemory()
+	defer debug.SetGCPercent(debug.SetGCPercent(20))
 	r.Body = http.MaxBytesReader(w, r.Body, maxUpload)
 	parts, err := r.MultipartReader()
 	if err != nil {

@@ -149,7 +149,7 @@ func TestStateOfChargeUpThenDown(t *testing.T) {
 	}
 	d.sort()
 	d.refineSOC(d.stretches())
-	if top := d.rows[1800].values[soc]; math.Abs(float64(top)-52.8) > 0.35 {
+	if top := d.values[soc][1800]; math.Abs(float64(top)-52.8) > 0.35 {
 		t.Errorf("the top of a charge between two equal changes: %v", top)
 	}
 }

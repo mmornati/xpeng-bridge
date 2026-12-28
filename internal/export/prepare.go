@@ -1,7 +1,6 @@
 package export
 
 import (
-	"cmp"
 	"math"
 	"slices"
 	"sort"
@@ -12,7 +11,7 @@ const (
 	asleep = 10 * minute // a longer silence ends a stretch
 )
 
-// A stretch is a time the car was awake: rows[from:to].
+// A stretch is a time the car was awake: the indexes from:to.
 type stretch struct{ from, to int }
 
 type point struct {
@@ -29,15 +28,15 @@ func known(v float32) bool { return v == v }
 
 func (d *Data) stretches() (list []stretch) {
 	last := int64(math.MinInt64 / 2)
-	for i, r := range d.rows {
-		if !known(r.values[odometer]) {
+	for i, at := range d.times {
+		if !known(d.values[odometer][i]) {
 			continue
 		}
-		if r.at-last > asleep {
+		if at-last > asleep {
 			list = append(list, stretch{from: i})
 		}
 		list[len(list)-1].to = i + 1
-		last = r.at
+		last = at
 	}
 	return list
 }
@@ -69,21 +68,21 @@ func (d *Data) refineSOC(awake []stretch) {
 		var p part
 		total := 0.0
 		for i := s.from; i < s.to; i++ {
-			if !known(d.rows[i].values[soc]) {
+			if !known(d.values[soc][i]) {
 				continue
 			}
 			if n := len(p.rows); n > 0 {
-				before := d.rows[p.rows[n-1]]
-				if gap := d.rows[i].at - before.at; gap <= 30 {
-					amps := d.rows[i].values[current]
+				before := p.rows[n-1]
+				if gap := d.times[i] - d.times[before]; gap <= 30 {
+					amps := d.values[current][i]
 					if !known(amps) {
-						amps = before.values[current]
+						amps = d.values[current][before]
 					}
 					if known(amps) {
 						total += float64(amps) * float64(gap)
 					}
 				}
-				a, b := float64(before.values[soc]), float64(d.rows[i].values[soc])
+				a, b := float64(d.values[soc][before]), float64(d.values[soc][i])
 				if math.Abs(a-b) == 1 {
 					p.marks = append(p.marks, mark{n, (a + b) / 2})
 				}
@@ -111,7 +110,7 @@ func (d *Data) refineSOC(awake []stretch) {
 			for next < len(p.marks) && p.marks[next].i <= i {
 				next++
 			}
-			shown, drawn := float64(d.rows[r].values[soc]), p.drawn[i]
+			shown, drawn := float64(d.values[soc][r]), p.drawn[i]
 			var v float64
 			switch {
 			case next > 0 && next < len(p.marks) && p.marks[next-1].level == p.marks[next].level:
@@ -135,7 +134,7 @@ func (d *Data) refineSOC(awake []stretch) {
 				v = level - drawn/rate
 			}
 			fine := round(min(100, shown+0.5, max(shown-0.5, v)), 2)
-			d.rows[r].values[soc] = fine
+			d.values[soc][r] = fine
 			if i == len(p.rows)-1 {
 				level = float64(fine)
 			}
@@ -147,13 +146,13 @@ func (d *Data) refineSOC(awake []stretch) {
 // nothing does.
 func (d *Data) changes(q quantity, awake []stretch, skip map[int64]bool) (list []point) {
 	for _, s := range awake {
-		for _, r := range d.rows[s.from:s.to] {
-			v := r.values[q]
-			if !known(v) || skip[endOfMinute(r.at)] {
+		for i := s.from; i < s.to; i++ {
+			at, v := d.times[i], d.values[q][i]
+			if !known(v) || skip[endOfMinute(at)] {
 				continue
 			}
-			if n := len(list); n == 0 || v != list[n-1].value || r.at-list[n-1].at >= minute {
-				list = append(list, point{r.at, v})
+			if n := len(list); n == 0 || v != list[n-1].value || at-list[n-1].at >= minute {
+				list = append(list, point{at, v})
 			}
 		}
 	}
@@ -174,7 +173,8 @@ const (
 	cloudMetric = "xpeng_log_value"
 )
 
-// prepare gives the series to write, and how many stretches are new and known.
+// prepare hands over the series to write, one at a time, and gives how many
+// stretches are new and known.
 //
 // The readings of a stretch go where a WiCAN dongle in the car writes them, under
 // its names: it has the same quantities at the same pace, and both make one
@@ -182,13 +182,13 @@ const (
 // left out. The way the car is driven only exists in the export, so it is taken
 // for every drive; a minute that has it already is skipped, and the same for the
 // tyres.
-func (d *Data) prepare(l logged) (list []series, added, kept int) {
+func (d *Data) prepare(l logged, write func(series) error) (added, kept int, err error) {
 	d.sort()
 	awake := d.stretches()
 	d.refineSOC(awake)
 	var taken []stretch
 	for _, s := range awake {
-		start, end := d.rows[s.from].at-5*minute, d.rows[s.to-1].at+5*minute
+		start, end := d.times[s.from]-5*minute, d.times[s.to-1]+5*minute
 		i := sort.Search(len(l.dongle), func(i int) bool { return l.dongle[i] >= start })
 		if i == len(l.dongle) || l.dongle[i] > end {
 			taken = append(taken, s)
@@ -201,9 +201,9 @@ func (d *Data) prepare(l logged) (list []series, added, kept int) {
 			s.metric, s.points = cloudMetric, d.changes(q, awake, l.tyres)
 		case q >= accelLong:
 			s.metric = cloudMetric
-			for _, r := range d.rows {
-				if v := r.values[q]; known(v) && known(r.values[speed]) && r.values[speed] > 0 && !l.driving[endOfMinute(r.at)] {
-					s.points = append(s.points, point{r.at, round(float64(v), 3)})
+			for i, at := range d.times {
+				if v := d.values[q][i]; known(v) && d.values[speed][i] > 0 && !l.driving[endOfMinute(at)] {
+					s.points = append(s.points, point{at, round(float64(v), 3)})
 				}
 			}
 		default:
@@ -212,10 +212,15 @@ func (d *Data) prepare(l logged) (list []series, added, kept int) {
 			}
 			s.points = d.changes(q, taken, nil)
 		}
-		if len(s.points) > 0 {
-			list = append(list, s)
+		if q != speed { // which says when the car moves
+			d.values[q] = nil
+		}
+		if len(s.points) == 0 {
+			continue
+		}
+		if err := write(s); err != nil {
+			return 0, 0, err
 		}
 	}
-	slices.SortFunc(list, func(a, b series) int { return cmp.Compare(a.param, b.param) })
-	return list, len(taken), len(awake) - len(taken)
+	return len(taken), len(awake) - len(taken), nil
 }

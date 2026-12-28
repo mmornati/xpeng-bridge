@@ -78,16 +78,13 @@ const (
 	maxRows = 5_000_000 // 58 days without a pause
 )
 
-// row is one second of the car. NaN is a value that is not known.
-type row struct {
-	at     int64
-	values [quantities]float32
-}
-
-// Data is what was read from the files of an export.
+// Data is what was read from the files of an export: one second of the car at
+// each index. It is kept by column and in 32 bits, because 30 days are 600,000
+// rows and the container may have little memory. NaN is a value that is not known.
 type Data struct {
-	rows  []row
-	index map[int64]int
+	times  []int64
+	values [quantities][]float32
+	index  map[int64]int32
 }
 
 // ErrNotExport is returned for a file that is not one of XPENG's.
@@ -158,7 +155,7 @@ func (d *Data) addCSV(r io.Reader) error {
 		return nil // a file of something else than the car's readings
 	}
 	if d.index == nil {
-		d.index = map[int64]int{}
+		d.index = map[int64]int32{}
 	}
 	for {
 		record, err := rows.Read()
@@ -177,14 +174,14 @@ func (d *Data) addCSV(r io.Reader) error {
 		}
 		i, ok := d.index[at]
 		if !ok {
-			if len(d.rows) >= maxRows {
+			if len(d.times) >= maxRows {
 				return errors.New("the export has too many rows")
 			}
-			i = len(d.rows)
+			i = int32(len(d.times))
 			d.index[at] = i
-			d.rows = append(d.rows, row{at: at})
-			for q := range d.rows[i].values {
-				d.rows[i].values[q] = float32(math.NaN())
+			d.times = append(d.times, at)
+			for q := range d.values {
+				d.values[q] = append(d.values[q], float32(math.NaN()))
 			}
 		}
 		for _, w := range wanted {
@@ -196,7 +193,7 @@ func (d *Data) addCSV(r io.Reader) error {
 				return fmt.Errorf("%w: %s is not a number", ErrNotExport, columns[w.q].name)
 			}
 			if c := columns[w.q]; float32(v) >= c.lowest && float32(v) <= c.highest {
-				d.rows[i].values[w.q] = float32(v)
+				d.values[w.q][i] = float32(v)
 			}
 		}
 	}
@@ -205,5 +202,24 @@ func (d *Data) addCSV(r io.Reader) error {
 // sort puts the rows in order of time. Nothing can be added afterwards.
 func (d *Data) sort() {
 	d.index = nil
-	slices.SortFunc(d.rows, func(a, b row) int { return cmp.Compare(a.at, b.at) })
+	if slices.IsSorted(d.times) {
+		return
+	}
+	order := make([]int32, len(d.times))
+	for i := range order {
+		order[i] = int32(i)
+	}
+	slices.SortFunc(order, func(a, b int32) int { return cmp.Compare(d.times[a], d.times[b]) })
+	d.times = inOrder(d.times, order)
+	for q := range d.values {
+		d.values[q] = inOrder(d.values[q], order)
+	}
+}
+
+func inOrder[T any](list []T, order []int32) []T {
+	sorted := make([]T, len(list))
+	for i, from := range order {
+		sorted[i] = list[from]
+	}
+	return sorted
 }
