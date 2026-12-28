@@ -43,6 +43,7 @@ by('add')?.addEventListener('click', async () => {
   })];
   if (answer.missing) lines.push(t('import_missing', { list: answer.missing.join(', ') }));
   if (answer.unusable) lines.push(t('import_unusable', { list: answer.unusable.join(', ') }));
+  if (answer.skipped) lines.push(t('import_skipped', answer));
   if (lines.length > 1) lines.push(t('import_advise'));
   say(lines);
   by('add').disabled = true; // until other files are chosen: the database shows what it got a little later
@@ -68,6 +69,7 @@ by('check').addEventListener('click', async () => {
   if (!answer) return;
   const lines = answer.refused.length ? [t('check_refused'), ...answer.refused.map(why => t(refusals[why]))] : [];
   lines.push(t(!answer.working ? 'check_none' : answer.refused.length ? 'check_found' : answer.working === answer.total ? 'check_all' : 'check_part', answer));
+  if (answer.skipped && !answer.refused.includes('time')) lines.push(t('check_skipped', answer));
   if (answer.working && answer.missing.length) lines.push(t('check_missing', { list: answer.missing.join(', ') }));
   if (answer.unusable.length) lines.push(t('check_unusable', { list: answer.unusable.join(', ') }));
   say(lines);

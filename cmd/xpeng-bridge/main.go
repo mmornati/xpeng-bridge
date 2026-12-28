@@ -300,6 +300,9 @@ func run(ctx context.Context, c config) error {
 	if c.VMURL != "" {
 		pages.Import = func(ctx context.Context, d *export.Data) (export.Summary, error) {
 			sum, err := export.Import(ctx, c.VMURL, d)
+			if sum.Skipped > 0 {
+				slog.Warn("rows left out of the export, their time is not in seconds", "rows", sum.Skipped)
+			}
 			if len(sum.Unusable) > 0 {
 				slog.Warn("columns without a usable value in the export", "columns", sum.Unusable)
 			}
