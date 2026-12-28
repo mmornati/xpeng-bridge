@@ -15,6 +15,7 @@ const (
 	evidenceFor = 10 * time.Minute // two cloud reads
 	arrivedMax  = time.Hour        // a lock later than that is not the end of the drive
 	lockedMax   = 3 * time.Minute  // after that the car may be asleep
+	stalled     = 2                // unanswered queries before a new stream
 	maxSilent   = 3                // unanswered queries before slowing down
 	maxPerDay   = 1200             // 10 hours of driving: a net against false evidence
 )
@@ -109,6 +110,15 @@ func (b *Bridge) followOnce(now time.Time) {
 	if every > 0 && b.silent >= maxSilent {
 		every = evidenceFor
 	}
+	// XPENG sometimes keeps the connection open and delivers nothing. A new one
+	// costs the car nothing. One query then tells whether it helped.
+	restart := every > 0 && b.silent >= stalled && now.Sub(b.asked) >= askGap && now.Sub(b.restarted) >= evidenceFor
+	if restart {
+		b.restarted = now
+	}
+	if every > 0 && b.silent > 0 && b.asked.Before(b.restarted) {
+		every = askGap
+	}
 	if b.newDay(now) {
 		b.publishQueries()
 	}
@@ -118,6 +128,13 @@ func (b *Bridge) followOnce(now time.Time) {
 	}
 	due = due && b.queries < maxPerDay
 	b.mu.Unlock()
+	if restart {
+		select {
+		case b.Stalled <- struct{}{}:
+		default:
+		}
+		return
+	}
 	if !due {
 		return
 	}
