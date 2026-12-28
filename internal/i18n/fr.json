@@ -158,6 +158,7 @@
     "last_export": "Dernier export",
     "queries": "Demandes à la voiture aujourd'hui",
     "last_query": "Dernière demande à la voiture",
+    "car_seen": "Dernières données de la voiture",
     "software": "Logiciel",
     "picture": "Image de la voiture",
     "message": "Dernier message XPENG"

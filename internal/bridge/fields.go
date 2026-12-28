@@ -174,11 +174,16 @@ func duration(_ i18n.Texts, raw string) string {
 
 // amps decodes the position of the app's slider, 1 to 27 for 6 to 32 A.
 func amps(t i18n.Texts, raw string) string {
-	n, err := strconv.Atoi(raw)
-	if err != nil || n < 1 || n > 27 {
+	n, ok := slider(raw)
+	if !ok {
 		return t.Value("no_reading")
 	}
-	return strconv.Itoa(n+5) + " A"
+	return strconv.FormatFloat(n, 'f', -1, 64) + " A"
+}
+
+func slider(raw string) (float64, bool) {
+	n, err := strconv.Atoi(raw)
+	return float64(n + 5), err == nil && n >= 1 && n <= 27
 }
 
 // clock hides 31:63, which the car sends for "until the charge limit".
