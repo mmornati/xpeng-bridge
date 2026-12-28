@@ -23,7 +23,7 @@
 </div></section>
 <section class="band lift"><div class="in"><ol class="steps">
 <li><div><h3>Start it</h3><p>In an empty folder. This starts the program, its database and Grafana. The last command shows a code: you need it in the next step.</p></div>
-<div class="code"><pre tabindex="0">curl -LO https://raw.githubusercontent.com/mmornati/xpeng-bridge/main/compose.yaml
+<div class="code"><pre tabindex="0">curl -LO https://github.com/mmornati/xpeng-bridge/releases/latest/download/compose.yaml
 docker compose --profile grafana up -d
 docker compose logs xpeng-bridge</pre><button class="copy" type="button">Copy</button></div></li>
 <li><div><h3>Set it up in your browser</h3><p>Open <code>http://localhost:8090</code>. Any user name works, and the code is the password. Choose a password, keep “History” on, and save. The program starts again by itself.</p></div><figure><img class="shot" src="images/setup.png" width="1200" height="2141" alt="The setup page, with a switch for each part and a Test button" loading="lazy"></figure></li>

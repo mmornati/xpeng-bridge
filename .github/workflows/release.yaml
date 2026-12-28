@@ -1,0 +1,57 @@
+name: release
+# Actions > release > Run workflow, with the new version. It tests main, publishes the
+# image, then creates the tag and the GitHub release. If it fails, run it again with the
+# same version: the tag comes last.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: New version, for example 1.2.3
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+      - env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          fail() { echo "::error::$1"; exit 1; }
+          [ "$GITHUB_REF" = refs/heads/main ] || fail "A release is made from main."
+          number='(0|[1-9][0-9]*)'
+          [[ $VERSION =~ ^$number\.$number\.$number$ ]] || fail "The version must look like 1.2.3, without a v."
+          last=$(git tag --list 'v[0-9]*' --sort=-v:refname | head -n 1)
+          [ "v$VERSION" != "$last" ] || fail "$last already exists."
+          [ "$(printf '%s\n' "v$VERSION" "$last" | sort -V | tail -n 1)" = "v$VERSION" ] || fail "The last version is $last."
+
+  image:
+    needs: check
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/ci.yaml
+    with:
+      version: ${{ inputs.version }}
+
+  release:
+    needs: image
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          gh release create "v$VERSION" compose.yaml --target "$GITHUB_SHA" --title "v$VERSION" --generate-notes \
+            --notes "Image: \`ghcr.io/$GITHUB_REPOSITORY:$VERSION\` (amd64 and arm64)"
