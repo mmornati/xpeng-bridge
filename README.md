@@ -59,10 +59,43 @@ arrives, so it cannot receive the past.
 Everything is in VictoriaMetrics, on your machine:
 
 - **CSV**: http://localhost:8090/import downloads any period.
-- **Grafana**: add a Prometheus data source with the address of VictoriaMetrics.
+- **Grafana**: dashboards are ready, see [below](#grafana).
 - **Its own page**: http://localhost:8428/vmui draws a query such as
   `wican_log_value{param="SOC"}`.
 - **Home Assistant** gets the live data. See [History](#history) for the names.
+
+### Grafana
+
+Three dashboards come with the program: drives (distance, speed, consumption,
+battery), charging, and car (tyres, voltage, odometer, accelerations). None shows the
+position. Consumption, battery voltage and battery temperatures come from the exports
+or a WiCAN dongle: live data alone does not have them.
+
+**Without a Grafana:** this starts one, with the database and the dashboards in place:
+
+    docker compose --profile grafana up -d
+
+Open http://localhost:3000 with the user `admin` and the password `admin`, and
+choose another password. Only then, to open it from another machine, put
+`GRAFANA_ADDRESS=` and your server's LAN address in `.env`. Run the same command after
+an update: it also updates the dashboards. To change one, save a copy.
+
+**With your own Grafana**, for example the Home Assistant add-on: add a Prometheus
+data source with the address of VictoriaMetrics, import the three `.json` files of
+[`grafana/dashboards`](grafana/dashboards), and choose that source at the top of each.
+If that Grafana is not on the same machine, put `DATABASE_ADDRESS=` and your server's
+LAN address in `.env`, then use `http://<that address>:8428`. The database has no
+password, and with live data it holds the car's position: do this only on a network you
+trust.
+
+### Home Assistant alone
+
+If Home Assistant's own history is enough, you do not need VictoriaMetrics, and you do
+without the exports, the CSV and the dashboards. Turn "Exports and history" off on the
+setup page, then:
+
+    docker compose stop victoriametrics
+    docker compose up -d xpeng-bridge
 
 ## Setup page
 

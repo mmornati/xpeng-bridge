@@ -27,10 +27,47 @@ services:
     security_opt: ["no-new-privileges:true"]
     ports:
       # This machine only: there is no password, and it can hold the car's position.
-      - "127.0.0.1:8428:8428"
+      # DATABASE_ADDRESS in .env opens it to a Grafana on another machine.
+      - "${DATABASE_ADDRESS:-127.0.0.1}:8428:8428"
     volumes:
       - history:/storage
+
+  # Optional dashboards: docker compose --profile grafana up -d
+  grafana:
+    profiles: [grafana]
+    image: grafana/grafana:13.4.1
+    restart: unless-stopped
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    depends_on:
+      grafana-files:
+        condition: service_completed_successfully
+    environment:
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+      GF_PLUGINS_PREINSTALL_DISABLED: "true"
+    ports:
+      # This machine only. Choose a password before you open it with GRAFANA_ADDRESS.
+      - "${GRAFANA_ADDRESS:-127.0.0.1}:3000:3000"
+    volumes:
+      - grafana-files:/etc/grafana/provisioning:ro
+      - grafana:/var/lib/grafana
+
+  # Writes the dashboards of this version, then ends.
+  grafana-files:
+    profiles: [grafana]
+    image: ghcr.io/mmornati/xpeng-bridge:latest
+    command: ["grafana-files", "/grafana"]
+    network_mode: none
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    volumes:
+      - grafana-files:/grafana
 
 volumes:
   data:
   history:
+  grafana:
+  grafana-files:

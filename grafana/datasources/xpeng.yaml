@@ -1,0 +1,10 @@
+apiVersion: 1
+datasources:
+  - name: XPENG history
+    uid: xpeng-history
+    type: prometheus # VictoriaMetrics answers the same queries
+    access: proxy
+    url: http://victoriametrics:8428
+    isDefault: true
+    jsonData:
+      httpMethod: POST

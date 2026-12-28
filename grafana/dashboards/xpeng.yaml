@@ -1,0 +1,7 @@
+apiVersion: 1
+providers:
+  - name: xpeng
+    folder: XPENG
+    type: file
+    options:
+      path: /etc/grafana/provisioning/dashboards
