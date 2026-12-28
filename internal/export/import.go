@@ -31,11 +31,11 @@ type Summary struct {
 func Import(ctx context.Context, base string, d *Data) (Summary, error) {
 	vm := database{url: strings.TrimRight(base, "/"), client: &http.Client{Timeout: time.Minute}}
 	var sum Summary
-	for _, r := range d.rows {
-		if !known(r.values[odometer]) {
+	for i, v := range d.values[odometer] {
+		if !known(v) {
 			continue
 		}
-		at := time.Unix(r.at, 0)
+		at := time.Unix(d.times[i], 0)
 		if sum.From.IsZero() || at.Before(sum.From) {
 			sum.From = at
 		}
@@ -62,17 +62,16 @@ func Import(ctx context.Context, base string, d *Data) (Summary, error) {
 			(*set)[m] = true
 		}
 	}
-	list, added, kept := d.prepare(l)
-	sum.Added, sum.Known = added, kept
-	for _, s := range list {
+	sum.Added, sum.Known, err = d.prepare(l, func(s series) error {
 		for part := range slices.Chunk(s.points, 50_000) {
 			if err := vm.write(ctx, s.metric, s.param, part); err != nil {
-				return sum, err
+				return err
 			}
 			sum.Points += len(part)
 		}
-	}
-	return sum, nil
+		return nil
+	})
+	return sum, err
 }
 
 type database struct {

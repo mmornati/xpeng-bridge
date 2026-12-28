@@ -208,13 +208,13 @@
     "import_failed": "Not added: {error}",
     "import_busy": "another import is under way",
     "export_how": "Ask for the export",
-    "export_step_open": "Sign in with the owner's account. A captcha is asked:",
+    "export_step_open": "Sign in with the owner's account, or one the owner has authorised (see below). A captcha is asked:",
     "export_step_ask": "Choose the car, all the data and up to 30 days. The data stops the day before.",
     "export_step_download": "Come back when it is ready, usually after a few minutes, and download the ZIP. The link works for 7 days.",
     "share_how": "Let the bridge's account have the data",
     "share_help": "Optional. XPENG reserves the export for the owner, who can open it to an authorised driver, such as the bridge's account. The bridge never asks for an export by itself.",
     "share_step_open": "On the same page, with the owner's account, open the management of the authorisations.",
     "share_step_add": "Choose “to an authorised driver”, then the bridge's account.",
-    "share_warning": "Avoid signing in to XPENG's website with the bridge's account for no reason: it is not known whether this ends the bridge's session."
+    "share_warning": "Signing in to XPENG's website with the bridge's account did not end the bridge's session when tried once."
   }
 }

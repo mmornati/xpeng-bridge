@@ -208,13 +208,13 @@
     "import_failed": "Pas ajouté : {error}",
     "import_busy": "un autre import est en cours",
     "export_how": "Demander l’export",
-    "export_step_open": "Connecte-toi avec le compte du propriétaire. Un captcha est demandé :",
+    "export_step_open": "Connecte-toi avec le compte du propriétaire, ou un compte qu’il a autorisé (voir plus bas). Un captcha est demandé :",
     "export_step_ask": "Choisis la voiture, toutes les données et 30 jours au plus. Les données s’arrêtent la veille.",
     "export_step_download": "Reviens quand il est prêt, en général après quelques minutes, et télécharge le ZIP. Le lien est valable 7 jours.",
     "share_how": "Ouvrir les données au compte de la passerelle",
     "share_help": "Facultatif. XPENG réserve l’export au propriétaire, qui peut l’ouvrir à un conducteur autorisé, comme le compte de la passerelle. La passerelle ne demande jamais d’export elle-même.",
     "share_step_open": "Sur la même page, avec le compte du propriétaire, ouvre « Mon centre de données », puis « Gérer les autorisations ».",
     "share_step_add": "Choisis « À un conducteur autorisé », puis le compte de la passerelle.",
-    "share_warning": "Évite de te connecter au site de XPENG avec le compte de la passerelle sans raison : on ne sait pas si cela coupe la session de la passerelle."
+    "share_warning": "Se connecter au site de XPENG avec le compte de la passerelle n’a pas coupé la session de la passerelle, lors du seul essai fait."
   }
 }
