@@ -14,7 +14,8 @@ import (
 const liveFor = 15 * time.Minute
 
 // entity is a Home Assistant entity made from one reading. off lists the raw
-// values that mean "off" for a binary sensor; for a sensor it is empty.
+// values that mean "off" for a binary sensor; for a sensor it is empty. live
+// marks what stops by itself while the car is silent: only its "off" lasts.
 type entity struct {
 	key, path, class, unit string
 	off                    []string
@@ -28,6 +29,8 @@ var closed = []string{"0"}
 var entities = []entity{
 	{key: "charge_limit", path: "charge.max_range_charge", unit: "%"},
 	{key: "charge_time_left", path: "charge.time_to_complete_charge_min", class: "duration", unit: "min", live: true},
+	{key: "charge_voltage", path: "interval.charge.voltage", class: "voltage", unit: "V", live: true},
+	{key: "charge_current", path: "interval.charge.electricity", class: "current", unit: "A", live: true},
 	{key: "charge_state", path: calcCharge},
 	{key: "plugged", path: calcPlugged, class: "plug", off: []string{"0"}},
 	{key: "unlocked", path: lockPath, class: "lock", off: []string{"1"}},
@@ -45,13 +48,23 @@ var entities = []entity{
 	{key: "tyre_fr", path: "tpms.tpms_pressure_fr", class: "pressure", unit: "kPa"},
 	{key: "tyre_rl", path: "tpms.tpms_pressure_rl", class: "pressure", unit: "kPa"},
 	{key: "tyre_rr", path: "tpms.tpms_pressure_rr", class: "pressure", unit: "kPa"},
+	{key: "climate", path: "hvac.hvac_on", class: "running", off: []string{"0"}, live: true},
+	{key: "climate_auto", path: "hvac.hvac_auto", off: []string{"0"}},
+	{key: "target_temp", path: "hvac.hvac_temp_float", class: "temperature", unit: "°C"},
+	{key: "seat_heat_driver", path: "seat.driver_seat_heat", live: true},
+	{key: "seat_heat_passenger", path: "seat.passenger_seat_heat", live: true},
+	{key: "seat_heat_rl", path: "seat.left_rear_seat_heat", live: true},
+	{key: "seat_heat_rr", path: "seat.right_rear_seat_heat", live: true},
+	{key: "wheel_heat", path: "steerWheel.steering_wheel_heat", live: true},
+	{key: "sentinel", path: "ext.soldier_camera_status", off: []string{"0"}},
 }
 
 const lockPath = "door.driver_door_lock_st"
 
 func (e entity) value(r readings, t i18n.Texts, now time.Time) any {
 	v, ok := r[e.path]
-	if !ok || noReading(e.path, v.Raw) || v.Raw == "?" || e.live && now.Sub(v.At) > liveFor {
+	lasts := e.unit == "" && v.Raw == "0"
+	if !ok || noReading(e.path, v.Raw) || v.Raw == "?" || e.live && !lasts && now.Sub(v.At) > liveFor {
 		return nil
 	}
 	if e.off != nil {
@@ -74,7 +87,7 @@ func (e entity) value(r readings, t i18n.Texts, now time.Time) any {
 	if err != nil {
 		return nil
 	}
-	return f
+	return math.Round(f*100) / 100
 }
 
 // values is what Home Assistant receives.

@@ -39,6 +39,38 @@ func TestValuesForHomeAssistant(t *testing.T) {
 	}
 }
 
+func TestOnlyOffLastsWhenTheCarIsSilent(t *testing.T) {
+	b := &Bridge{Texts: french}
+	b.apply("car", map[string]any{
+		"instant": map[string]any{
+			"hvac": map[string]any{"hvac_on": 1.0, "hvac_auto": 1.0, "hvac_temp_float": 21.5},
+			"seat": map[string]any{"driver_seat_heat": 2.0, "passenger_seat_heat": 0.0},
+			"ext":  map[string]any{"soldier_camera_status": 1.0},
+		},
+		"interval": map[string]any{"charge": map[string]any{"voltage": 401.29998779296875, "electricity": 16.0}},
+	})
+	for _, c := range []struct {
+		at   time.Time
+		want map[string]any
+	}{
+		{time.Now(), map[string]any{"climate": "ON", "climate_auto": "ON", "target_temp": 21.5, "seat_heat_driver": "niveau 2",
+			"seat_heat_passenger": "arrêt", "sentinel": "ON", "charge_voltage": 401.3, "charge_current": 16.0, "wheel_heat": nil}},
+		{time.Now().Add(liveFor + time.Minute), map[string]any{"climate": nil, "climate_auto": "ON", "target_temp": 21.5, "seat_heat_driver": nil,
+			"seat_heat_passenger": "arrêt", "sentinel": "ON", "charge_voltage": nil, "charge_current": nil}},
+	} {
+		got := b.values(c.at)
+		for key, want := range c.want {
+			if got[key] != want {
+				t.Errorf("%s = %v, want %v", key, got[key], want)
+			}
+		}
+	}
+	b.apply("car", map[string]any{"instant": map[string]any{"hvac": map[string]any{"hvac_on": 0.0}}})
+	if got := b.values(time.Now().Add(24 * time.Hour))["climate"]; got != "OFF" {
+		t.Errorf("climate switched off yesterday = %v", got)
+	}
+}
+
 func TestEveryEntityIsAnnounced(t *testing.T) {
 	_, p := Discovery("car", french)
 	var d struct {
