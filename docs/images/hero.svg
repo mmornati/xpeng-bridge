@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 420" role="img" aria-label="xpeng-bridge: your XPENG's data, on your own machine" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif">
+<defs>
+<linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0a1020"/><stop offset="1" stop-color="#0d2a2b"/></linearGradient>
+<linearGradient id="line" x1="0" x2="1"><stop offset="0" stop-color="#4f8cff"/><stop offset="1" stop-color="#1fd6a0"/></linearGradient>
+<linearGradient id="fill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1fd6a0" stop-opacity=".32"/><stop offset="1" stop-color="#1fd6a0" stop-opacity="0"/></linearGradient>
+<clipPath id="r"><rect width="1280" height="420" rx="18"/></clipPath>
+</defs>
+<style>
+.draw{stroke-dasharray:1700;animation:draw 5s ease-out both}
+.dot{animation:pulse 2s ease-in-out infinite}
+@keyframes draw{from{stroke-dashoffset:1700}to{stroke-dashoffset:0}}
+@keyframes pulse{50%{opacity:.25}}
+@media (prefers-reduced-motion:reduce){.draw,.dot{animation:none}}
+</style>
+<g clip-path="url(#r)">
+<rect width="1280" height="420" fill="url(#bg)"/>
+<g stroke="#fff" stroke-opacity=".06"><path d="M0 270H1280"/><path d="M0 300H1280"/><path d="M0 330H1280"/><path d="M0 360H1280"/><path d="M0 390H1280"/></g>
+<path d="M0 344 L14 360 L29 349 L43 365 L58 331 L72 314 L86 312 L101 308 L115 306 L129 306 L144 307 L158 329 L173 312 L187 309 L201 312 L216 314 L230 316 L244 287 L259 287 L273 264 L288 268 L302 264 L316 267 L331 266 L345 267 L360 282 L374 279 L388 268 L403 266 L417 268 L431 266 L446 269 L460 264 L475 269 L489 275 L503 284 L518 282 L532 285 L547 274 L561 272 L575 271 L590 271 L604 272 L618 271 L633 272 L647 278 L662 285 L676 270 L690 269 L705 264 L719 269 L733 264 L748 268 L762 266 L777 268 L791 266 L805 267 L820 275 L834 279 L849 287 L863 283 L877 270 L892 267 L906 270 L920 267 L935 270 L949 267 L964 270 L978 280 L992 276 L1007 263 L1021 266 L1036 264 L1050 264 L1064 264 L1079 264 L1093 266 L1107 264 L1122 280 L1136 284 L1151 310 L1165 307 L1179 303 L1194 297 L1208 300 L1222 329 L1237 308 L1251 307 L1266 312 L1280 344 L1280 420 L0 420Z" fill="url(#fill)"/>
+<path class="draw" d="M0 344 L14 360 L29 349 L43 365 L58 331 L72 314 L86 312 L101 308 L115 306 L129 306 L144 307 L158 329 L173 312 L187 309 L201 312 L216 314 L230 316 L244 287 L259 287 L273 264 L288 268 L302 264 L316 267 L331 266 L345 267 L360 282 L374 279 L388 268 L403 266 L417 268 L431 266 L446 269 L460 264 L475 269 L489 275 L503 284 L518 282 L532 285 L547 274 L561 272 L575 271 L590 271 L604 272 L618 271 L633 272 L647 278 L662 285 L676 270 L690 269 L705 264 L719 269 L733 264 L748 268 L762 266 L777 268 L791 266 L805 267 L820 275 L834 279 L849 287 L863 283 L877 270 L892 267 L906 270 L920 267 L935 270 L949 267 L964 270 L978 280 L992 276 L1007 263 L1021 266 L1036 264 L1050 264 L1064 264 L1079 264 L1093 266 L1107 264 L1122 280 L1136 284 L1151 310 L1165 307 L1179 303 L1194 297 L1208 300 L1222 329 L1237 308 L1251 307 L1266 312 L1280 344" fill="none" stroke="url(#line)" stroke-width="3" stroke-linejoin="round"/>
+<text x="64" y="118" font-size="68" font-weight="700" fill="#fff" letter-spacing="-1.5">xpeng-bridge</text>
+<text x="66" y="166" font-size="28" fill="#c9d6e8">Your XPENG's data, on your own machine.</text>
+<g font-size="18" font-weight="600">
+<rect x="66" y="196" width="112" height="36" rx="18" fill="#1fd6a0"/><text x="122" y="220" text-anchor="middle" fill="#06231c">Read-only</text>
+<rect x="190" y="196" width="190" height="36" rx="18" fill="none" stroke="#5b7391"/><text x="285" y="220" text-anchor="middle" fill="#dbe6f4">One Go container</text>
+<rect x="392" y="196" width="282" height="36" rx="18" fill="none" stroke="#5b7391"/><text x="533" y="220" text-anchor="middle" fill="#dbe6f4">Grafana, CSV, Home Assistant</text>
+</g>
+<circle class="dot" cx="1204" cy="60" r="6" fill="#1fd6a0"/><text x="1186" y="66" text-anchor="end" font-size="17" fill="#8fa5bf">one row per second</text>
+</g></svg>
