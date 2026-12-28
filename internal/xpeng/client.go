@@ -13,6 +13,7 @@ import (
 	"io"
 	"math/big"
 	"net/http"
+	"net/url"
 	"regexp"
 	"strings"
 	"sync"
@@ -160,10 +161,18 @@ type envelope struct {
 }
 
 type request struct {
+	method     string // POST when empty
 	path, body string
 	signed     bool // sealed with the key set
 	authed     bool // carries the account's tokens
 	ptoken     string
+}
+
+func (r request) verb() string {
+	if r.method == "" {
+		return "POST"
+	}
+	return r.method
 }
 
 func (c *Client) headers(r request, now time.Time) (map[string]string, error) {
@@ -173,7 +182,7 @@ func (c *Client) headers(r request, now time.Time) (map[string]string, error) {
 		"Xp-Uid": "0", "Xp-Client": fmt.Sprintf(clientInfo, now.UnixMilli(), c.s.DeviceID),
 		"Xp-Nonce": fmt.Sprintf("%d%04d", now.UnixMilli(), c.seq), "Xp-Encryption-Type": "2", "Xp-Tee-Version": "2",
 	}
-	url := c.Base + r.path
+	address := c.Base + r.path
 	if r.signed {
 		h["Xp-Tee-Id"], h["Xp-Tee-Version"] = c.s.TeeID, fmt.Sprint(c.s.TeeVersion)
 		extra := ""
@@ -194,7 +203,7 @@ func (c *Client) headers(r request, now time.Time) (map[string]string, error) {
 				h["Xp-Ptoken"], h["Xp-Ptokentype"] = r.ptoken, "1"
 			}
 		}
-		inner, _ := json.Marshal(map[string]string{"xpSign": Sign(appSecret, Canonical("POST", r.body, h, url))})
+		inner, _ := json.Marshal(map[string]string{"xpSign": Sign(appSecret, Canonical(r.verb(), r.body, h, address))})
 		nonce, iv := uuid4(), make([]byte, 12)
 		rand.Read(iv)
 		n, err := rand.Int(rand.Reader, big.NewInt(int64(min(10, len(c.pool)))))
@@ -208,7 +217,7 @@ func (c *Client) headers(r request, now time.Time) (map[string]string, error) {
 			return nil, err
 		}
 	}
-	h["Xp-Signature"] = Sign(appSecret, Canonical("POST", r.body, h, url))
+	h["Xp-Signature"] = Sign(appSecret, Canonical(r.verb(), r.body, h, address))
 	h["Accept"], h["Content-Type"] = "application/json", "application/json; charset=utf-8"
 	h["User-Agent"] = "com.xiaopeng.globalcarinfo/3.11.0 (8801; SM-G975F; Android; 16; samsung; " + c.s.DeviceID + "; androidstore)"
 	h["Mockfilter"], h["Language"], h["Country"], h["Client-Type"] = "1", "de-DE", "DE", "APP"
@@ -230,14 +239,19 @@ func (c *Client) send(r request) (json.RawMessage, error) {
 	if err != nil {
 		return nil, err
 	}
-	req, err := http.NewRequest("POST", c.Base+r.path, strings.NewReader(r.body))
+	req, err := http.NewRequest(r.verb(), c.Base+r.path, strings.NewReader(r.body))
 	if err != nil {
 		return nil, err
 	}
 	for k, v := range h {
 		req.Header.Set(k, v)
 	}
+	name, _, _ := strings.Cut(r.path, "?") // the query can hold the VIN: keep it out of the logs
 	resp, err := c.HTTP.Do(req)
+	var failed *url.Error
+	if errors.As(err, &failed) {
+		return nil, fmt.Errorf("%s: %w", name, failed.Err)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -253,7 +267,7 @@ func (c *Client) send(r request) (json.RawMessage, error) {
 	}
 	var e envelope
 	if err := json.Unmarshal(b, &e); err != nil {
-		return nil, &APIError{r.path, resp.StatusCode, 0, "answer is not JSON"}
+		return nil, &APIError{name, resp.StatusCode, 0, "answer is not JSON"}
 	}
 	if resp.StatusCode >= 400 || e.Code != 0 && e.Code != 200 {
 		if e.Code == 12040101 || e.Code == 12040106 {
@@ -262,7 +276,7 @@ func (c *Client) send(r request) (json.RawMessage, error) {
 		if e.Code == 12110009 { // the key set was withdrawn: fetch another at the next login
 			c.pool = nil
 		}
-		return nil, &APIError{r.path, resp.StatusCode, e.Code, strings.TrimSpace(e.Desc + " " + e.Msg)}
+		return nil, &APIError{name, resp.StatusCode, e.Code, strings.TrimSpace(e.Desc + " " + e.Msg)}
 	}
 	return c.open(e.Data)
 }
@@ -487,10 +501,46 @@ func (c *Client) call(path, body string) (json.RawMessage, error) {
 	return data, err
 }
 
+// optional reads something the program can do without. Unlike call, it never
+// refreshes the tokens and never reports ErrLoginRequired: a refusal here, for
+// example to an account that does not own the car, must not end the session.
+func (c *Client) optional(r request, out any) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.s.Access == "" || c.pool == nil {
+		return errors.New("not logged in")
+	}
+	r.signed, r.authed = true, true
+	pool := c.pool
+	data, err := c.send(r)
+	c.pool = pool
+	if err != nil {
+		return err
+	}
+	return json.Unmarshal(data, out)
+}
+
 // Vehicle is one car the account can see.
 type Vehicle struct {
-	VIN  string `json:"vin"`
-	Type string `json:"vehicleTypeCode"`
+	VIN        string          `json:"vin"`
+	Type       string          `json:"vehicleTypeCode"`
+	Appearance json.RawMessage `json:"vehicleAppearance"`
+}
+
+// Picture is the address of the picture the app shows, or "". It is read apart
+// from the rest, so that an unexpected shape cannot hide the car.
+func (v Vehicle) Picture() string {
+	var a struct {
+		Left  string `json:"pictureLeft"`
+		Other string `json:"picture"`
+	}
+	if json.Unmarshal(v.Appearance, &a) != nil {
+		return ""
+	}
+	if a.Left != "" {
+		return a.Left
+	}
+	return a.Other
 }
 
 // Vehicles lists the cars of the account, shared ones included.

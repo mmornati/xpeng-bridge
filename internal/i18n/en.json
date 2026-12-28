@@ -155,7 +155,9 @@
     "login_required": "Login required",
     "session_since": "Last login",
     "queries": "Requests to the car today",
-    "last_query": "Last request to the car"
+    "last_query": "Last request to the car",
+    "software": "Software",
+    "picture": "Car picture"
   },
   "page": {
     "login_title": "XPENG login",

@@ -79,7 +79,7 @@ func TestEveryEntityIsAnnounced(t *testing.T) {
 	if err := json.Unmarshal(p, &d); err != nil {
 		t.Fatal(err)
 	}
-	if want := len(sensors) + len(entities) + 5; len(d.Cmps) != want {
+	if want := len(sensors) + len(entities) + 7; len(d.Cmps) != want {
 		t.Fatalf("%d entities announced, want %d", len(d.Cmps), want)
 	}
 	for _, e := range entities {

@@ -4,8 +4,9 @@ A small, read-only bridge from the XPENG cloud to Home Assistant, over MQTT.
 It is one Go program in one container, and it runs outside Home Assistant.
 
 It publishes battery, range, odometer, charge state and power, position, doors,
-windows, lock, tyres, cabin temperature, climate, heated seats and sentinel mode.
-Home Assistant finds them by MQTT discovery. It can also keep a dated history in
+windows, lock, tyres, cabin temperature, climate, heated seats and sentinel mode,
+the software version with any update waiting, and a picture of the car. Home
+Assistant finds them by MQTT discovery. It can also keep a dated history in
 VictoriaMetrics.
 
 > **Unofficial.** This project is not affiliated with, endorsed by or supported
