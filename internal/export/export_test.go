@@ -9,6 +9,7 @@ import (
 	"math"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -185,5 +186,24 @@ func TestRefused(t *testing.T) {
 	defer down.Close()
 	if _, err := Import(t.Context(), down.URL, d); err == nil || !strings.Contains(err.Error(), "404") {
 		t.Errorf("a database that refuses: %v", err)
+	}
+}
+
+func TestMissingColumns(t *testing.T) {
+	db, _ := fakeDB(t, nil)
+	d := &Data{}
+	if err := d.Add("a.csv", strings.NewReader("timer,cdcu_totalodometer,esp_vehspd\n1795999980,33000,50\n")); err != nil {
+		t.Fatal(err)
+	}
+	sum, err := Import(t.Context(), db.URL, d)
+	if err != nil || len(sum.Missing) != int(quantities)-2 || !slices.Contains(sum.Missing, "ldcu_bms_soc_disp") || slices.Contains(sum.Missing, "esp_vehspd") {
+		t.Errorf("missing: %v %v", sum.Missing, err)
+	}
+	other := &Data{}
+	if err := other.Add("a.csv", strings.NewReader("timer,odo\n1795999980,33000\n")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Import(t.Context(), db.URL, other); err == nil || !strings.Contains(err.Error(), "cdcu_totalodometer") {
+		t.Errorf("another car: %v", err)
 	}
 }

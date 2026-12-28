@@ -15,5 +15,5 @@ h2 { font-size: 1.1rem; margin-top: 2rem; }
 #drop.over, #drop:focus-within { border-color: currentColor; }
 #auto label, #auto input { display: block; }
 #auto input { width: 100%; box-sizing: border-box; margin: .4rem 0 .8rem; padding: .5rem; font: inherit; }
-#auto-status { white-space: pre-line; }
+#status, #auto-status { white-space: pre-line; }
 summary { margin-top: 1rem; cursor: pointer; }

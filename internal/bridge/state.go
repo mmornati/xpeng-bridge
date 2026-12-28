@@ -84,8 +84,9 @@ func BridgeTopic(id string) string { return "xpeng/" + id + "/bridge" }
 
 // Discovery returns the retained Home Assistant device payload and its topic.
 // default_entity_id keeps the entity ids the same in every language. Home
-// Assistant only uses it for an entity it has never seen.
-func Discovery(id string, t i18n.Texts) (string, []byte) {
+// Assistant only uses it for an entity it has never seen. What is off is sent with
+// its platform alone, which removes it when it was on before.
+func Discovery(id string, t i18n.Texts, live, exports bool) (string, []byte) {
 	base := "xpeng/" + id
 	alive := []map[string]any{{"topic": BridgeTopic(id)}}
 	car := append(alive[:1:1], map[string]any{"topic": base + "/availability"})
@@ -147,6 +148,14 @@ func Discovery(id string, t i18n.Texts) (string, []byte) {
 	}
 	for key, c := range cmps {
 		c := c.(map[string]any)
+		on := live
+		if key == "export_login_required" || key == "last_export" {
+			on = exports
+		}
+		if !on {
+			cmps[key] = map[string]any{"p": c["p"]}
+			continue
+		}
 		c["default_entity_id"] = fmt.Sprintf("%s.xpeng_%s", c["p"], key)
 	}
 	b, _ := json.Marshal(map[string]any{

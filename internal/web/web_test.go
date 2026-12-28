@@ -173,7 +173,7 @@ func TestLoginRefreshAndExpiry(t *testing.T) {
 		t.Fatal(err)
 	}
 	done := 0
-	page := httptest.NewServer((&Server{Client: c, Email: "a@b.test", Password: "synthetic", PagePassword: "page-password", Texts: texts,
+	page := httptest.NewServer((&Server{Live: true, Client: c, Email: "a@b.test", Password: "synthetic", PagePassword: "page-password", Texts: texts,
 		Valid: c.LoggedIn, Done: func() { done++ },
 		Readings: func() []bridge.Reading { return []bridge.Reading{{Path: "x.y", Raw: "<script>", Source: "car"}} }}).Handler())
 	defer page.Close()
@@ -308,7 +308,7 @@ func TestPageTexts(t *testing.T) {
 	w := httptest.NewRecorder()
 	r := httptest.NewRequest("GET", "/", nil)
 	r.SetBasicAuth("x", "page-password")
-	(&Server{Texts: texts, PagePassword: "page-password"}).Handler().ServeHTTP(w, r)
+	(&Server{Live: true, Texts: texts, PagePassword: "page-password"}).Handler().ServeHTTP(w, r)
 	_, rest, _ := strings.Cut(w.Body.String(), `type="application/json">`)
 	embedded, _, _ := strings.Cut(rest, "</script>")
 	got := map[string]string{}
@@ -322,7 +322,7 @@ func TestImport(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := &Server{Texts: texts, PagePassword: "page-password"}
+	s := &Server{Live: true, Texts: texts, PagePassword: "page-password"}
 	h := s.Handler()
 	call := func(method, path, pw, file string, header ...string) *httptest.ResponseRecorder {
 		var body bytes.Buffer
@@ -370,6 +370,33 @@ func TestImport(t *testing.T) {
 	}
 }
 
+func TestExportsAlone(t *testing.T) {
+	texts, err := i18n.Load("en")
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := (&Server{Texts: texts, PagePassword: "page-password"}).Handler()
+	call := func(method, path string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(method, path, strings.NewReader("{}"))
+		r.SetBasicAuth("x", "page-password")
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		return w
+	}
+	if w := call("GET", "/"); w.Code != 303 || w.Header().Get("Location") != "/import" {
+		t.Errorf("first page: %d", w.Code)
+	}
+	if w := call("GET", "/import"); w.Code != 200 || strings.Contains(w.Body.String(), `href="/"`) || strings.Contains(w.Body.String(), texts.Page["share_how"]) {
+		t.Errorf("import page: %d %s", w.Code, w.Body)
+	}
+	for _, path := range []string{"GET /data", "GET /api/fields", "GET /api/status", "POST /api/start", "POST /api/finish", "POST /api/ask-full"} {
+		method, path, _ := strings.Cut(path, " ")
+		if w := call(method, path); w.Code != 404 {
+			t.Errorf("%s: %d", path, w.Code)
+		}
+	}
+}
+
 func TestAutomaticExport(t *testing.T) {
 	texts, err := i18n.Load("fr")
 	if err != nil {
@@ -384,7 +411,7 @@ func TestAutomaticExport(t *testing.T) {
 		_, _ = w.Write([]byte(`{"code":2000,"data":{"vehicles":[{"vin":"TESTVIN","vinToken":"token"}]}}`))
 	}))
 	defer site.Close()
-	s := &Server{Texts: texts, PagePassword: "page-password"}
+	s := &Server{Live: true, Texts: texts, PagePassword: "page-password"}
 	h := s.Handler()
 	call := func(method, path, body string, header ...string) (int, string) {
 		r := httptest.NewRequest(method, path, strings.NewReader(body))

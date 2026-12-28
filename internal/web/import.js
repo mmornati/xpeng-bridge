@@ -18,10 +18,11 @@ async function send(files) {
     const answer = await r.json();
     if (!r.ok) throw new Error(answer.error);
     const day = s => new Date(s).toLocaleDateString(document.documentElement.lang);
-    say(t(answer.points ? 'import_done' : 'import_nothing', {
+    const done = t(answer.points ? 'import_done' : 'import_nothing', {
       from: day(answer.from), to: day(answer.to), added: answer.added, known: answer.known,
       points: answer.points.toLocaleString(document.documentElement.lang),
-    }));
+    });
+    say(answer.missing ? `${done}\n${t('import_missing', { list: answer.missing.join(', ') })}` : done);
   } catch (e) {
     say(t('import_failed', { error: e.message }));
   }

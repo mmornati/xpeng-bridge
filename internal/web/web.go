@@ -51,6 +51,9 @@ type Server struct {
 	PagePassword    string
 	// Texts is the language of the pages.
 	Texts i18n.Texts
+	// Live is whether the car is read through the app's API. Without it there is
+	// no login and no data page, and what follows until Done is not used.
+	Live bool
 	// Valid reports whether XPENG still accepts the session.
 	Valid func() bool
 	// Readings lists what has been read from the car.
@@ -86,6 +89,39 @@ func (s *Server) Handler() http.Handler {
 			slog.Warn("page not shown", "page", page, "error", err)
 		}
 	}
+	mux.HandleFunc("GET /import", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Security-Policy", importPolicy)
+		show(w, "import.html", struct {
+			Texts i18n.Texts
+			Ready bool
+			Live  bool
+		}{s.Texts, s.Import != nil, s.Live})
+	})
+	mux.HandleFunc("POST /api/import", s.addExport)
+	mux.HandleFunc("GET /api/export", s.automatic(nil))
+	mux.HandleFunc("POST /api/export", s.automatic(func(r *http.Request, cookie string) error { return s.Portal.Connect(r.Context(), cookie) }))
+	mux.HandleFunc("POST /api/export/off", s.automatic(func(*http.Request, string) error { return s.Portal.Disconnect() }))
+	if s.Live {
+		s.liveRoutes(mux, show)
+	} else {
+		mux.Handle("GET /{$}", http.RedirectHandler("/import", http.StatusSeeOther))
+	}
+	var csrf http.CrossOriginProtection
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Security-Policy", policy)
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("Cache-Control", "no-store")
+		if _, pw, _ := r.BasicAuth(); !same(pw, s.PagePassword) {
+			w.Header().Set("WWW-Authenticate", `Basic realm="xpeng-bridge"`)
+			http.Error(w, s.Texts.Page["password_needed"], http.StatusUnauthorized)
+			return
+		}
+		csrf.Handler(mux).ServeHTTP(w, r)
+	})
+}
+
+// liveRoutes adds the login and what is read from the car.
+func (s *Server) liveRoutes(mux *http.ServeMux, show func(http.ResponseWriter, string, any)) {
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) { show(w, "page.html", s.Texts) })
 	mux.HandleFunc("GET /data", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Security-Policy", dataPolicy)
@@ -95,17 +131,6 @@ func (s *Server) Handler() http.Handler {
 		}{s.Texts, s.Readings()})
 	})
 	mux.Handle("GET /donnees", http.RedirectHandler("/data", http.StatusMovedPermanently)) // its first address
-	mux.HandleFunc("GET /import", func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Security-Policy", importPolicy)
-		show(w, "import.html", struct {
-			Texts i18n.Texts
-			Ready bool
-		}{s.Texts, s.Import != nil})
-	})
-	mux.HandleFunc("POST /api/import", s.addExport)
-	mux.HandleFunc("GET /api/export", s.automatic(nil))
-	mux.HandleFunc("POST /api/export", s.automatic(func(r *http.Request, cookie string) error { return s.Portal.Connect(r.Context(), cookie) }))
-	mux.HandleFunc("POST /api/export/off", s.automatic(func(*http.Request, string) error { return s.Portal.Disconnect() }))
 	mux.HandleFunc("GET /api/fields", func(w http.ResponseWriter, r *http.Request) { reply(w, 200, s.Readings()) })
 	for path, ask := range map[string]func(time.Time) error{"POST /api/ask": s.Ask, "POST /api/ask-full": s.AskFull} {
 		mux.HandleFunc(path, func(w http.ResponseWriter, r *http.Request) {
@@ -138,18 +163,6 @@ func (s *Server) Handler() http.Handler {
 		}
 		return s.finished(s.Client.Login(s.Email, s.Password, in["guardian"]))
 	}))
-	var csrf http.CrossOriginProtection
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Security-Policy", policy)
-		w.Header().Set("X-Content-Type-Options", "nosniff")
-		w.Header().Set("Cache-Control", "no-store")
-		if _, pw, _ := r.BasicAuth(); !same(pw, s.PagePassword) {
-			w.Header().Set("WWW-Authenticate", `Basic realm="xpeng-bridge"`)
-			http.Error(w, s.Texts.Page["password_needed"], http.StatusUnauthorized)
-			return
-		}
-		csrf.Handler(mux).ServeHTTP(w, r)
-	})
 }
 
 const maxUpload = 1 << 30 // the unpacked files of 30 days are about 175 MB
