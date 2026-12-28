@@ -38,14 +38,14 @@
     <li>{{$t.export_step_ask}}</li>
     <li>{{$t.export_step_download}}</li>
   </ol>
-  <h2>{{$t.share_how}}</h2>
+  {{if .Live}}<h2>{{$t.share_how}}</h2>
   <p>{{$t.share_help}}</p>
   <ol>
     <li>{{$t.share_step_open}}</li>
     <li>{{$t.share_step_add}}</li>
   </ol>
   <p>{{$t.share_warning}}</p>
-  <p><a href="/">{{$t.login_link}}</a></p>
+  <p><a href="/">{{$t.login_link}}</a></p>{{end}}
 </main>
 {{if .Ready}}<script id="texts" type="application/json">{{$t}}</script>
 <script src="/import.js"></script>{{end}}

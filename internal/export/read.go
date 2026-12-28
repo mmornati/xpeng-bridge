@@ -85,6 +85,7 @@ type Data struct {
 	times  []int64
 	values [quantities][]float32
 	index  map[int64]int32
+	found  [quantities]bool // the columns seen in the files
 }
 
 // ErrNotExport is returned for a file that is not one of XPENG's.
@@ -135,6 +136,7 @@ func (d *Data) addCSV(r io.Reader) error {
 		return fmt.Errorf("%w: %w", ErrNotExport, err)
 	}
 	clock := -1
+	var named []int
 	var wanted []struct {
 		field int
 		q     quantity
@@ -149,10 +151,14 @@ func (d *Data) addCSV(r io.Reader) error {
 				field int
 				q     quantity
 			}{i, quantity(q)})
+			named = append(named, q)
 		}
 	}
 	if clock < 0 {
 		return nil // a file of something else than the car's readings
+	}
+	for _, q := range named {
+		d.found[q] = true
 	}
 	if d.index == nil {
 		d.index = map[int64]int32{}
@@ -197,6 +203,17 @@ func (d *Data) addCSV(r io.Reader) error {
 			}
 		}
 	}
+}
+
+// Missing lists the columns that no file had. Another model of car may name them
+// differently.
+func (d *Data) Missing() (names []string) {
+	for q, found := range d.found {
+		if !found {
+			names = append(names, columns[q].name)
+		}
+	}
+	return names
 }
 
 // sort puts the rows in order of time. Nothing can be added afterwards.

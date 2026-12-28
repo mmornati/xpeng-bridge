@@ -235,51 +235,31 @@ func serve() error {
 	if err != nil {
 		return err
 	}
-	st := store(filepath.Join(c.DataDir, "session.json"))
-	session, err := st.load()
-	if err != nil {
-		return err
-	}
-	h, err := httpClient(c.CertDir)
-	if err != nil {
-		return err
-	}
-	api, err := xpeng.NewClient(h, session, st.save)
-	if err != nil {
-		return err
-	}
-	public, err := xpeng.PublicTLSConfig(c.CertDir)
-	if err != nil {
-		return err
-	}
-	api.Messages = clientWith(public)
-	values := filepath.Join(c.DataDir, "values.json")
-	b := &bridge.Bridge{ID: c.ID, Texts: c.Texts, Stalled: make(chan struct{}, 1), Save: func(s bridge.Snapshot) error { return writeJSON(values, s) }}
-	b.Restore(lastValues(values))
-	if c.VMURL != "" {
-		b.History = bridge.NewHistory(c.VMURL)
-	}
-	connectHA(c, b)
-
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	var valid atomic.Bool
-	valid.Store(api.LoggedIn())
-	loggedIn := make(chan struct{}, 1)
-	pages := &web.Server{
-		Client: api, Email: c.Email, Password: c.Password, PagePassword: c.PagePassword, Texts: c.Texts, Valid: valid.Load, Readings: b.Readings, Ask: b.Ask, AskFull: b.AskFull,
-		Done: func() {
-			slog.Info("logged in")
-			valid.Store(true)
-			select {
-			case loggedIn <- struct{}{}:
-			default:
-			}
-		},
+	return run(ctx, c)
+}
+
+// run starts what the configuration turns on: the car's live data, the exports
+// from XPENG, or both.
+func run(ctx context.Context, c config) error {
+	b := &bridge.Bridge{ID: c.ID, Texts: c.Texts, Live: c.Live, Exports: c.VMURL != "", Stalled: make(chan struct{}, 1)}
+	pages := &web.Server{PagePassword: c.PagePassword, Texts: c.Texts, Live: c.Live}
+	var car *live
+	var err error
+	if c.Live {
+		if car, err = newLive(c, b, pages); err != nil {
+			return err
+		}
 	}
+	connectHA(c, b)
 	if c.VMURL != "" {
 		pages.Import = func(ctx context.Context, d *export.Data) (export.Summary, error) {
-			return export.Import(ctx, c.VMURL, d)
+			sum, err := export.Import(ctx, c.VMURL, d)
+			if len(sum.Missing) > 0 {
+				slog.Warn("columns not found in the export", "missing", sum.Missing)
+			}
+			return sum, err
 		}
 		if pages.Portal, err = newPortal(c, b, pages.Import); err != nil {
 			return err
@@ -289,14 +269,86 @@ func serve() error {
 	srv := &http.Server{Addr: c.Listen, ReadHeaderTimeout: 10 * time.Second, Handler: pages.Handler()}
 	failed := make(chan error, 1)
 	go func() { failed <- srv.ListenAndServe() }()
-	slog.Info("login page ready", "listen", c.Listen)
+	slog.Info("pages ready", "listen", c.Listen, "live", c.Live, "exports", c.VMURL != "")
 
+	if car != nil {
+		err = car.run(ctx, failed)
+	} else {
+		select {
+		case err = <-failed:
+		case <-ctx.Done():
+		}
+	}
+	if err != nil {
+		return err
+	}
+	_ = srv.Close()
+	if b.HA != nil {
+		b.HA.Publish(bridge.BridgeTopic(c.ID), 1, true, "offline").WaitTimeout(2 * time.Second)
+		b.HA.Disconnect(250)
+	}
+	return nil
+}
+
+// live reads the car through the API of the XPENG app.
+type live struct {
+	c        config
+	api      *xpeng.Client
+	b        *bridge.Bridge
+	valid    atomic.Bool // XPENG still accepts the session
+	loggedIn chan struct{}
+}
+
+// newLive opens the saved session, and completes the bridge and the pages.
+func newLive(c config, b *bridge.Bridge, pages *web.Server) (*live, error) {
+	st := store(filepath.Join(c.DataDir, "session.json"))
+	session, err := st.load()
+	if err != nil {
+		return nil, err
+	}
+	h, err := httpClient(c.CertDir)
+	if err != nil {
+		return nil, err
+	}
+	api, err := xpeng.NewClient(h, session, st.save)
+	if err != nil {
+		return nil, err
+	}
+	public, err := xpeng.PublicTLSConfig(c.CertDir)
+	if err != nil {
+		return nil, err
+	}
+	api.Messages = clientWith(public)
+	values := filepath.Join(c.DataDir, "values.json")
+	b.Save = func(s bridge.Snapshot) error { return writeJSON(values, s) }
+	b.Restore(lastValues(values))
+	if c.VMURL != "" {
+		b.History = bridge.NewHistory(c.VMURL)
+	}
+	l := &live{c: c, api: api, b: b, loggedIn: make(chan struct{}, 1)}
+	l.valid.Store(api.LoggedIn())
+	pages.Client, pages.Email, pages.Password = api, c.Email, c.Password
+	pages.Valid, pages.Readings, pages.Ask, pages.AskFull = l.valid.Load, b.Readings, b.Ask, b.AskFull
+	pages.Done = func() {
+		slog.Info("logged in")
+		l.valid.Store(true)
+		select {
+		case l.loggedIn <- struct{}{}:
+		default:
+		}
+	}
+	return l, nil
+}
+
+// run reads the car until the context ends or the pages fail.
+func (l *live) run(ctx context.Context, failed <-chan error) error {
+	c, api, b := l.c, l.api, l.b
 	w := &worker{c: c, api: api, b: b}
 	defer w.close()
-	b.SetSession(valid.Load(), api.Session().LoginAt)
+	b.SetSession(l.valid.Load(), api.Session().LoginAt)
 	for {
 		var next <-chan time.Time
-		if valid.Load() {
+		if l.valid.Load() {
 			err := w.step()
 			if errors.Is(err, xpeng.ErrLoginRequired) {
 				since := api.Session().LoginAt
@@ -309,7 +361,7 @@ func serve() error {
 					continue
 				}
 				slog.Error("open the login page", "error", err)
-				valid.Store(false)
+				l.valid.Store(false)
 				b.SetSession(false, since)
 				w.close()
 				continue
@@ -324,17 +376,12 @@ func serve() error {
 		case <-b.Stalled:
 			slog.Warn("the car stream delivers nothing, opening a new one")
 			w.close()
-		case <-loggedIn:
+		case <-l.loggedIn:
 			w.close()
 			b.SetSession(true, api.Session().LoginAt)
 		case err := <-failed:
 			return err
 		case <-ctx.Done():
-			_ = srv.Close()
-			if b.HA != nil {
-				b.HA.Publish(bridge.BridgeTopic(c.ID), 1, true, "offline").WaitTimeout(2 * time.Second)
-				b.HA.Disconnect(250)
-			}
 			return nil
 		}
 	}

@@ -425,7 +425,7 @@ func TestActivity(t *testing.T) {
 }
 
 func TestDiscovery(t *testing.T) {
-	_, b := Discovery("abc", french)
+	_, b := Discovery("abc", french, true, true)
 	var d struct {
 		Cmps map[string]struct {
 			ID           string           `json:"unique_id"`
@@ -472,5 +472,36 @@ func TestOnlyNewMessagesAreSent(t *testing.T) {
 	b.AddMessages(list[:1])
 	if len(ha.sent) != 4 {
 		t.Fatalf("the first message ever: %q", ha.sent)
+	}
+}
+
+func TestDiscoveryOfWhatIsOn(t *testing.T) {
+	list := func(live, exports bool) (named, removed int, last bool) {
+		var d struct{ Cmps map[string]map[string]any }
+		_, b := Discovery("abc", french, live, exports)
+		if err := json.Unmarshal(b, &d); err != nil {
+			t.Fatal(err)
+		}
+		for key, c := range d.Cmps {
+			switch {
+			case c["p"] == nil:
+				t.Errorf("%s has no platform", key)
+			case len(c) == 1:
+				removed++
+			default:
+				named++
+			}
+		}
+		return named, removed, d.Cmps["last_export"]["name"] != nil
+	}
+	all, none, _ := list(true, true)
+	if none != 0 {
+		t.Errorf("%d entities missing with everything on", none)
+	}
+	if n, r, last := list(false, true); n != 2 || r != all-2 || !last {
+		t.Errorf("exports alone: %d entities, %d removed", n, r)
+	}
+	if n, r, last := list(true, false); n != all-2 || r != 2 || last {
+		t.Errorf("car alone: %d entities, %d removed", n, r)
 	}
 }

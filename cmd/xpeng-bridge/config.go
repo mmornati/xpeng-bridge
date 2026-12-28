@@ -19,6 +19,7 @@ import (
 )
 
 type config struct {
+	Live                                bool // read the car through the app's API: needs an account and the certificate
 	Email, Password, PagePassword, VIN  string
 	MQTTURL, MQTTUser, MQTTPassword, ID string
 	CertDir, DataDir, Listen            string
@@ -64,7 +65,7 @@ func loadConfig() (c config, err error) {
 		return d
 	}
 	c = config{
-		Email: read("XPENG_EMAIL", true), Password: read("XPENG_PASSWORD", true), PagePassword: read("LOGIN_PASSWORD", true),
+		Email: read("XPENG_EMAIL", false), Password: read("XPENG_PASSWORD", false), PagePassword: read("LOGIN_PASSWORD", true),
 		VIN:     strings.ToUpper(os.Getenv("XPENG_VIN")),
 		MQTTURL: os.Getenv("MQTT_URL"), MQTTUser: os.Getenv("MQTT_USER"), MQTTPassword: read("MQTT_PASSWORD", false),
 		ID: env("MQTT_DEVICE_ID", "car"), CertDir: env("CERT_DIR", "/certs"), DataDir: env("DATA_DIR", "/data"),
@@ -72,6 +73,13 @@ func loadConfig() (c config, err error) {
 		Listen: env("LISTEN", ":8080"), CarMQTT: env("CAR_MQTT", "off"),
 		Cloud:  every("POLL_CLOUD", "5m", time.Minute),
 		Parked: every("POLL_PARKED", "1h", 10*time.Minute), Active: every("POLL_ACTIVE", "1m", 30*time.Second),
+	}
+	c.Live = c.Email != "" || c.Password != ""
+	if c.Live && (c.Email == "" || c.Password == "") {
+		errs = append(errs, errors.New("XPENG_EMAIL and XPENG_PASSWORD go together: set both, or neither to only use exports"))
+	}
+	if !c.Live && c.VMURL == "" {
+		errs = append(errs, errors.New("nothing to do: set VM_URL to add exports from XPENG, or XPENG_EMAIL and XPENG_PASSWORD to read the car"))
 	}
 	c.Texts, err = i18n.Load(env("LANGUAGE", "en"))
 	errs = append(errs, err)

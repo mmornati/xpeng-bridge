@@ -72,7 +72,7 @@ func TestOnlyOffLastsWhenTheCarIsSilent(t *testing.T) {
 }
 
 func TestEveryEntityIsAnnounced(t *testing.T) {
-	_, p := Discovery("car", french)
+	_, p := Discovery("car", french, true, true)
 	var d struct {
 		Cmps map[string]map[string]any `json:"cmps"`
 	}
@@ -136,7 +136,7 @@ func TestEveryLanguageNamesEverything(t *testing.T) {
 				}
 			}
 		}
-		_, p := Discovery("car", texts)
+		_, p := Discovery("car", texts, true, true)
 		var d struct {
 			Cmps map[string]struct {
 				Platform string `json:"p"`

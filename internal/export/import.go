@@ -43,13 +43,15 @@ type Summary struct {
 	Added  int       `json:"added"` // times the car was awake
 	Known  int       `json:"known"` // the same, already in the database
 	Points int       `json:"points"`
+	// Missing lists the columns the export does not have.
+	Missing []string `json:"missing,omitempty"`
 }
 
 // Import adds the data to the VictoriaMetrics server at base. What is already
 // there is not written again. The data can be used only once.
 func Import(ctx context.Context, base string, d *Data) (Summary, error) {
 	vm := database{url: strings.TrimRight(base, "/"), client: &http.Client{Timeout: time.Minute}}
-	var sum Summary
+	sum := Summary{Missing: d.Missing()}
 	for i, v := range d.values[odometer] {
 		if !known(v) {
 			continue
@@ -63,6 +65,9 @@ func Import(ctx context.Context, base string, d *Data) (Summary, error) {
 		}
 	}
 	if sum.From.IsZero() {
+		if len(d.times) > 0 && !d.found[odometer] {
+			return sum, fmt.Errorf("the export has no column %s, which this program needs. Add the whole ZIP, not one of its files. If you did, your car names it differently: please open an issue with the names of its columns, never the file", columns[odometer].name)
+		}
 		return sum, ErrNotExport
 	}
 	from, to := sum.From.Unix(), sum.To.Unix()

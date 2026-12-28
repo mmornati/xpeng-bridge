@@ -1,9 +1,14 @@
 package main
 
 import (
+	"context"
+	"net"
+	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/mmornati/xpeng-bridge/internal/bridge"
 	"github.com/mmornati/xpeng-bridge/internal/xpeng"
@@ -70,6 +75,71 @@ func TestConfig(t *testing.T) {
 	t.Setenv("POLL_CLOUD", "1s")
 	if _, err := loadConfig(); err == nil {
 		t.Fatal("a one second poll was accepted")
+	}
+}
+
+func TestConfigWithoutAccount(t *testing.T) {
+	for _, name := range []string{"XPENG_EMAIL", "XPENG_PASSWORD", "XPENG_PASSWORD_FILE", "VM_URL", "LANGUAGE"} {
+		t.Setenv(name, "")
+	}
+	t.Setenv("LOGIN_PASSWORD", "page-password")
+	if _, err := loadConfig(); err == nil || !strings.Contains(err.Error(), "VM_URL") {
+		t.Fatalf("nothing to do: %v", err)
+	}
+	t.Setenv("VM_URL", "http://127.0.0.1:8428")
+	if c, err := loadConfig(); err != nil || c.Live {
+		t.Fatalf("exports alone: %v %+v", err, c)
+	}
+	t.Setenv("XPENG_PASSWORD", "secret")
+	if _, err := loadConfig(); err == nil {
+		t.Fatal("a password without an email was accepted")
+	}
+	t.Setenv("XPENG_EMAIL", "a@b.test")
+	if c, err := loadConfig(); err != nil || !c.Live {
+		t.Fatalf("an account: %v %+v", err, c)
+	}
+}
+
+// Exports alone need neither an account nor the app's certificate.
+func TestRunWithoutAccount(t *testing.T) {
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	addr := l.Addr().String()
+	l.Close()
+	dir := t.TempDir()
+	c := config{VMURL: "http://127.0.0.1:1", PagePassword: "page-password", Listen: addr, DataDir: dir, CertDir: filepath.Join(dir, "none"), ID: "car", ExportLocale: "fr-FR"}
+	ctx, stop := context.WithCancel(context.Background())
+	defer stop()
+	ended := make(chan error, 1)
+	go func() { ended <- run(ctx, c) }()
+	req, _ := http.NewRequest("GET", "http://"+addr+"/", nil)
+	req.SetBasicAuth("x", "page-password")
+	var resp *http.Response
+	for range 100 {
+		if resp, err = http.DefaultClient.Do(req); err == nil {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != 200 || resp.Request.URL.Path != "/import" {
+		t.Fatalf("first page: %d %s", resp.StatusCode, resp.Request.URL)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "session.json")); !os.IsNotExist(err) {
+		t.Error("a device id was made without an account")
+	}
+	stop()
+	if err := <-ended; err != nil {
+		t.Fatal(err)
+	}
+	c.Live = true
+	if err := run(context.Background(), c); err == nil || !strings.Contains(err.Error(), "certificate") {
+		t.Fatalf("an account without the certificate: %v", err)
 	}
 }
 

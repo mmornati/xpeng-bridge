@@ -42,6 +42,9 @@ type Bridge struct {
 	ID string
 	// Texts is the language of the names and states.
 	Texts i18n.Texts
+	// Live and Exports say what this program does. Home Assistant only gets the
+	// entities of what is on.
+	Live, Exports bool
 	// Save keeps the last values across restarts. It may be nil.
 	Save func(Snapshot) error
 	// History keeps the values over time. It may be nil.
@@ -126,11 +129,16 @@ func (b *Bridge) publish(topic string, payload []byte) {
 func (b *Bridge) Announce() {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	topic, cfg := Discovery(b.ID, b.Texts)
+	topic, cfg := Discovery(b.ID, b.Texts, b.Live, b.Exports)
 	b.publish(topic, cfg)
 	b.publish(BridgeTopic(b.ID), []byte("online"))
+	if b.Exports {
+		b.publishExport()
+	}
+	if !b.Live {
+		return
+	}
 	b.publishSession()
-	b.publishExport()
 	b.publishState()
 	b.publishExtras()
 	b.publishMessage()

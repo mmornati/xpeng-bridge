@@ -9,6 +9,9 @@ the software version with any update waiting, the messages of the XPENG app, and
 picture of the car. Home Assistant finds them by MQTT discovery. It can also keep a dated history in
 VictoriaMetrics.
 
+It can also do less: [add the exports XPENG gives to every owner](#exports-alone)
+to a database, without a second account, the app's certificate or Home Assistant.
+
 > **Unofficial.** This project is not affiliated with, endorsed by or supported
 > by XPENG. It relies on a private API that can change or close at any time, and
 > XPENG could restrict an account that uses it. Check the terms that apply to
@@ -43,6 +46,44 @@ We wanted less, with fewer rights:
 - **A parked car is left alone.** See [Asking the car](#asking-the-car).
 
 The container has a read-only file system, no Linux capability and no shell.
+
+## What it can do
+
+| | What it needs | What you get |
+|---|---|---|
+| Exports from XPENG | VictoriaMetrics, and an export you ask XPENG for | speed, battery, charging, tyres and driving, second by second, for up to 30 days per export, without the position |
+| Live data | a second XPENG account and the app's certificate | the state of the car, its position and its messages |
+| Home Assistant | an MQTT broker | the entities of what is on |
+
+The program turns on what is configured. The history of an export is read in the
+database, for example with Grafana: Home Assistant dates an MQTT value when it
+arrives, so it cannot receive the past.
+
+## Exports alone
+
+This is for owners in Europe, where the Data Act gives them this right. It was only
+tried with the export of a European G6. If another model names its columns
+differently, the page lists those it did not find.
+
+1. Run [VictoriaMetrics](https://docs.victoriametrics.com/), and keep it on a
+   network you trust.
+2. Create the configuration, without any account:
+
+       cp .env.example .env          # then set VM_URL
+       mkdir -p certs secrets
+       touch secrets/xpeng_password
+       openssl rand -hex 12 > secrets/login_password
+       chmod 700 secrets
+       docker compose up -d --build
+
+   On a Linux host the container runs as user 65532, which must be able to read
+   `secrets/`.
+
+3. Open http://localhost:8090. Any user name works; the password is in
+   `secrets/login_password`. The page says how to ask for the export and where to
+   drop it. See [Filling the holes](#filling-the-holes-with-xpengs-export).
+
+The rest of this page is about the live data.
 
 ## What you need
 
@@ -135,7 +176,7 @@ To send one request by hand:
 
 | Variable | Default | |
 |---|---|---|
-| `XPENG_EMAIL`, `XPENG_PASSWORD` | | second account |
+| `XPENG_EMAIL`, `XPENG_PASSWORD` | | second account; without both, exports alone |
 | `LOGIN_PASSWORD` | | protects the login page, 12 characters or more |
 | `XPENG_VIN` | the only car | needed when the account sees several cars |
 | `MQTT_URL`, `MQTT_USER`, `MQTT_PASSWORD` | | home broker; without it, log only |
@@ -143,7 +184,7 @@ To send one request by hand:
 | `CAR_MQTT` | `off` | see [Asking the car](#asking-the-car) |
 | `POLL_CLOUD` | `5m` | time between two cloud readings |
 | `POLL_PARKED`, `POLL_ACTIVE` | `1h`, `1m` | passive queries, with `query` |
-| `VM_URL` | | VictoriaMetrics, for the history |
+| `VM_URL` | | VictoriaMetrics, for the history and the exports |
 | `EXPORT_LOCALE` | `fr-FR` | version of XPENG's website used by the automatic exports |
 | `LANGUAGE` | `en` | see [Languages](#languages) |
 | `TZ` | `Europe/Paris` | must be the car's time zone |
