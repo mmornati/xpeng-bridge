@@ -2,6 +2,7 @@ package export
 
 import (
 	"bytes"
+	"errors"
 	"strings"
 	"testing"
 )
@@ -67,6 +68,8 @@ func TestCheckAgreesWithImport(t *testing.T) {
 	for _, c := range []struct{ name, text, refused string }{
 		{"a.csv", head + row, ""},
 		{"a.csv", head + row + "2026-12-01 10:00:00,33000,50\n", "time"},
+		{"a.csv", head + strings.Repeat(row, 99) + ",33000,50\n", ""},
+		{"a.csv", head + strings.Repeat(row, 98) + ",33000,50\n", "time"},
 		{"a.csv", head + "1795999980000,33000,50\n", "time"},
 		{"a.csv", head + "1795999980,33000,\"50,5\"\n", "number"},
 		{"a.csv", head + row + "1795999981\n", "file"},
@@ -91,5 +94,22 @@ func TestCheckAgreesWithImport(t *testing.T) {
 		if (err != nil) != (c.refused != "") {
 			t.Errorf("%q: the import says %v", c.text, err)
 		}
+	}
+}
+
+func TestSkippedRows(t *testing.T) {
+	db, got := fakeDB(t, nil)
+	defer db.Close()
+	text := "timer,cdcu_totalodometer,esp_vehspd\n" + strings.Repeat("1795999980,33000,50\n", 199) + "2026-12-01 10:00:00,44000,90\n"
+	check, data := &Check{}, &Data{}
+	if err := errors.Join(check.Add("a.csv", strings.NewReader(text)), data.Add("a.csv", strings.NewReader(text))); err != nil {
+		t.Fatal(err)
+	}
+	if res := check.Result(); res.Skipped != 1 || !strings.Contains(res.Report, "1 (0.5%)**, like `9999-99-99 99:99:99`") {
+		t.Errorf("check: %d\n%s", res.Skipped, res.Report)
+	}
+	sum, err := Import(t.Context(), db.URL, data)
+	if err != nil || sum.Skipped != 1 || len(got["SPEED"].Values) != 1 || got["SPEED"].Values[0] != 50 {
+		t.Errorf("import: %+v %v %v", sum, err, got["SPEED"])
 	}
 }

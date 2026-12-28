@@ -18,7 +18,8 @@ import (
 // and never the VIN, a date, the mileage or how the car is driven.
 type Check struct {
 	files, rows int
-	badTimes    int
+	badTimes    int             // not in seconds
+	untrusted   bool            // a file has too many of them
 	timeShape   string          // of the first time that is not in seconds
 	steps       map[int64]int   // the seconds between two rows
 	models      map[string]bool // what the export calls the car
@@ -55,6 +56,8 @@ type Result struct {
 	// Refused says why an import would add nothing: "time", "number", "file" or
 	// "odometer". Data.Add and Import refuse the same.
 	Refused []string `json:"refused"`
+	// Skipped counts the rows an import leaves out, for their time.
+	Skipped int `json:"skipped"`
 	// Report is in Markdown and in English, for an issue.
 	Report string `json:"report"`
 }
@@ -141,13 +144,14 @@ func (c *Check) addCSV(r io.Reader) error {
 			others[i] = c.others[name]
 		}
 	}
-	last := int64(0)
+	last, badTimes := int64(0), 0
 	for row := 1; ; row++ {
 		record, err := rows.Read()
 		if err == io.EOF {
 			if limited.N <= 0 {
 				return errors.New("a CSV file is too large")
 			}
+			c.untrusted = c.untrusted || tooManyBadTimes(badTimes, row-1)
 			return nil
 		}
 		if err != nil {
@@ -165,6 +169,7 @@ func (c *Check) addCSV(r io.Reader) error {
 				c.timeShape = shape(record[clock])
 			}
 			c.badTimes++
+			badTimes++
 		} else {
 			if step := at - last; step > 0 && step <= minute {
 				c.steps[step]++
@@ -258,7 +263,7 @@ func most[K comparable](counts map[K]int) (value K, count int) {
 
 func (c *Check) refused() []string {
 	list := []string{}
-	if c.badTimes > 0 {
+	if c.untrusted {
 		list = append(list, "time")
 	}
 	if slices.ContainsFunc(c.readings[:], func(r reading) bool { return r.text > 0 }) {
@@ -275,7 +280,7 @@ func (c *Check) refused() []string {
 
 // Result closes the check.
 func (c *Check) Result() Result {
-	res := Result{Total: int(quantities), Missing: []string{}, Unusable: []string{}, Refused: c.refused()}
+	res := Result{Total: int(quantities), Missing: []string{}, Unusable: []string{}, Refused: c.refused(), Skipped: c.badTimes}
 	var table, b strings.Builder
 	for i := range c.readings {
 		q, r, name := quantity(i), &c.readings[i], columns[i].name
@@ -321,7 +326,7 @@ func (c *Check) Result() Result {
 		fmt.Fprintf(&b, "- Usual time between two rows: %d s\n", step)
 	}
 	if c.badTimes > 0 {
-		fmt.Fprintf(&b, "- **Times that are not in seconds: %s**, like `%s`\n", percent(c.badTimes, c.rows), c.timeShape)
+		fmt.Fprintf(&b, "- **Times that are not in seconds: %d (%s)**, like `%s`\n", c.badTimes, percent(c.badTimes, c.rows), c.timeShape)
 	}
 	for _, p := range c.problems[:min(len(c.problems), 10)] {
 		fmt.Fprintf(&b, "- **Problem:** %s\n", p)

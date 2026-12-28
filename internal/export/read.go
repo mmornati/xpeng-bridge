@@ -86,6 +86,8 @@ type Data struct {
 	values [quantities][]float32
 	index  map[int64]int32
 	found  [quantities]bool // the columns seen in the files
+	// Skipped counts the rows left out because their time is not in seconds.
+	Skipped int
 }
 
 // ErrNotExport is returned for a file that is not one of XPENG's.
@@ -165,12 +167,17 @@ func (d *Data) addCSV(r io.Reader) error {
 	if d.index == nil {
 		d.index = map[int64]int32{}
 	}
-	for {
+	badTimes, badShape := 0, ""
+	for row := 0; ; row++ {
 		record, err := rows.Read()
 		if err == io.EOF {
 			if limited.N <= 0 {
 				return errors.New("a CSV file is too large")
 			}
+			if tooManyBadTimes(badTimes, row) {
+				return fmt.Errorf("%w: %d of the %d times in a file are not in seconds, they look like %q", ErrNotExport, badTimes, row, badShape)
+			}
+			d.Skipped += badTimes
 			return nil
 		}
 		if err != nil {
@@ -178,7 +185,11 @@ func (d *Data) addCSV(r io.Reader) error {
 		}
 		at, ok := seconds(record[clock])
 		if !ok {
-			return fmt.Errorf("%w: a time is not in seconds, it looks like %q", ErrNotExport, shape(record[clock]))
+			if badTimes == 0 {
+				badShape = shape(record[clock])
+			}
+			badTimes++
+			continue
 		}
 		i, ok := d.index[at]
 		if !ok {
@@ -206,6 +217,10 @@ func (d *Data) addCSV(r io.Reader) error {
 		}
 	}
 }
+
+// tooManyBadTimes says when a file is not to be trusted: more than one time in a
+// hundred is not in seconds. Fewer are left out, one by one.
+func tooManyBadTimes(bad, rows int) bool { return bad*100 > rows }
 
 func seconds(s string) (at int64, ok bool) {
 	at, err := strconv.ParseInt(s, 10, 64)

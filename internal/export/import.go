@@ -43,6 +43,8 @@ type Summary struct {
 	Added  int       `json:"added"` // times the car was awake
 	Known  int       `json:"known"` // the same, already in the database
 	Points int       `json:"points"`
+	// Skipped counts the rows left out because their time is not in seconds.
+	Skipped int `json:"skipped,omitempty"`
 	// Missing lists the columns the export does not have.
 	Missing []string `json:"missing,omitempty"`
 	// Unusable lists those that are there without one usable value.
@@ -53,7 +55,7 @@ type Summary struct {
 // there is not written again. The data can be used only once.
 func Import(ctx context.Context, base string, d *Data) (Summary, error) {
 	vm := database{url: strings.TrimRight(base, "/"), client: &http.Client{Timeout: time.Minute}}
-	sum := Summary{Missing: d.Missing(), Unusable: d.Unusable()}
+	sum := Summary{Missing: d.Missing(), Unusable: d.Unusable(), Skipped: d.Skipped}
 	for i, v := range d.values[odometer] {
 		if !known(v) {
 			continue
