@@ -41,7 +41,7 @@ invented values and local servers.
     go test -race ./...
 
 To run your version with the database and the dashboards, then
-[add an invented car](README.md#try-it-without-a-car):
+[add an invented car](docs/install.md#try-it-without-a-car):
 
     docker compose -f compose.yaml -f compose.build.yaml --profile grafana up -d --build
 
@@ -54,12 +54,18 @@ To run your version with the database and the dashboards, then
 | `internal/web`, `internal/i18n` | the pages, and the texts in every language |
 | `grafana`, `docs`, `site` | dashboards, images and examples, website |
 
+## Releases
+
+For the maintainer: open Actions > release > Run workflow and type the new version, such as
+`1.2.3`. It tests `main`, publishes the image for amd64 and arm64, then creates the tag and the
+release, with the merged pull requests as notes.
+
 ## Pull requests
 
 - One subject per pull request, from a branch of your fork to `main`.
 - Say why, and what you tried. "Tests only, no real car" is a fine answer when it is true.
 - Add a test for a change of behaviour, with invented values.
-- Update the README when a setting or a behaviour changes, and `.env.example` for a variable.
+- Update the [documentation](docs/README.md) when a setting or a behaviour changes, and `.env.example` for a variable.
 - Code copied or ported from another project needs a compatible license and its notice in `NOTICE`.
 
 Your contribution is published under the [MIT License](LICENSE) of the project. Everyone here

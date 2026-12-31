@@ -53,7 +53,9 @@ speaker has checked them yet.** The last column says what the words were compare
 | `page` | the pages: login, settings, exports, and the errors you can solve | English when missing |
 
 To add a language, copy `en.json` to `<code>.json` and translate the values, not the keys. Add
-it to the table above, to the README and to `.github/ISSUE_TEMPLATE/translation.yml`.
+it to the table above, to the README, to `.github/ISSUE_TEMPLATE/translation.yml`, to
+`docs/images/languages.svg` and to `site/index.html`: a test looks for it in all of them. That
+picture also shows the word for "charging", so change it there too if you correct it.
 The code is the one Home Assistant uses: `it`, `el`, `pt`. In `page`, `lang` is the same code
 and `dir` is `ltr`, or `rtl` for a language written from right to left. Then run:
 
