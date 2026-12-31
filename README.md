@@ -368,10 +368,9 @@ On a Linux host the container runs as user 65532, which must be able to read the
 
 ## Languages
 
-`LANGUAGE` sets the language of the entity names, of text states such as
-`charging`, and of the pages: `en`, `fr`, `de`, `nl`, `sv`, `da`, `nb` or
-`sk`. The entity ids are in English in
-every language, for example `sensor.xpeng_charge_state`.
+`LANGUAGE` sets the language of the entity names, of text states such as `charging`,
+and of the pages: `da`, `de`, `en`, `es`, `fr`, `it`, `nb`, `nl`, `pl`, `pt`, `sk` or `sv`.
+The entity ids are in English in every language, for example `sensor.xpeng_charge_state`.
 
 Home Assistant sees a text state as it is written, so it changes with the language. An
 automation that must work in any language can wait for the attribute `code` of the same
