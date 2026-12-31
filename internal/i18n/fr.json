@@ -308,7 +308,7 @@
     "setup_problem": "La passerelle ne tourne pas :",
     "setup_general": "Général",
     "setup_language": "Langue",
-    "setup_language_help": "Celle des pages et des entités dans Home Assistant. Les pages existent en anglais et en français.",
+    "setup_language_help": "Celle des pages et des entités dans Home Assistant.",
     "setup_zone": "Fuseau horaire",
     "setup_zone_help": "Celui de la voiture. Europe/Paris si c’est vide.",
     "setup_password": "Mot de passe de ces pages",

@@ -308,7 +308,7 @@
     "setup_problem": "The bridge does not run:",
     "setup_general": "General",
     "setup_language": "Language",
-    "setup_language_help": "Of the pages and of the entities in Home Assistant. The pages exist in English and French.",
+    "setup_language_help": "Of the pages and of the entities in Home Assistant.",
     "setup_zone": "Time zone",
     "setup_zone_help": "The car's. Europe/Paris when empty.",
     "setup_password": "Password of these pages",
