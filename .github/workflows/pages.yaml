@@ -1,11 +1,11 @@
 name: pages
 # Publishes site/ on https://mmornati.github.io/xpeng-bridge/. It needs, once, "GitHub
 # Actions" as the source in Settings > Pages. To see the site on your machine:
-#   cp -r docs/images site/images && python3 -m http.server -d site 8000
+#   cp -r docs/images site/images && cp -r internal/i18n site/i18n && python3 -m http.server -d site 8000
 on:
   push:
     branches: [main]
-    paths: ["site/**", "docs/images/**", ".github/workflows/pages.yaml"]
+    paths: ["site/**", "docs/images/**", "internal/i18n/*.json", ".github/workflows/pages.yaml"]
   workflow_dispatch:
 
 permissions:
@@ -26,7 +26,7 @@ jobs:
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
       - uses: actions/checkout@v7.0.1
-      - run: cp -r docs/images site/images
+      - run: cp -r docs/images site/images && mkdir site/i18n && cp internal/i18n/*.json site/i18n/
       - uses: actions/configure-pages@v6.0.0
       - uses: actions/upload-pages-artifact@v5.0.1
         with:

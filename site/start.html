@@ -26,7 +26,7 @@
 <div class="code"><pre tabindex="0">curl -LO https://github.com/mmornati/xpeng-bridge/releases/latest/download/compose.yaml
 docker compose --profile grafana up -d
 docker compose logs xpeng-bridge</pre><button class="copy" type="button">Copy</button></div></li>
-<li><div><h3>Set it up in your browser</h3><p>Open <code>http://localhost:8090</code>. Any user name works, and the code is the password. Choose a password, keep “History” on, and save. The program starts again by itself.</p></div><figure><img class="shot" src="images/setup.png" width="1200" height="2141" alt="The setup page, with a switch for each part and a Test button" loading="lazy"></figure></li>
+<li><div><h3>Set it up in your browser</h3><p>Open <code>http://localhost:8090</code>. Any user name works, and the code is the password. Choose <a href="index.html#languages">your language</a> and a password, keep “History” on, and save. The program starts again by itself.</p></div><figure><img class="shot" src="images/setup.png" width="1200" height="2141" alt="The setup page, with a switch for each part and a Test button" loading="lazy"></figure></li>
 <li><div class="stack"><h3>Ask XPENG for your export</h3><p>Sign in at <a href="https://www.xpeng.com/data-act/my-data">xpeng.com/data-act/my-data</a> with the owner's account. Choose the car, all the data and up to 30 days.</p><p>The file is ready after a few minutes, usually. The data stops the day before, and the link works for 7 days.</p></div>
 <div class="stack"><h3>No car at hand?</h3><p>This writes the export of an invented car, the one of the pictures on this site. Add it like a real one, in a separate installation.</p><div class="code"><pre tabindex="0">curl -LO https://raw.githubusercontent.com/mmornati/xpeng-bridge/main/docs/demo/make_export.py
 python3 make_export.py demo-export.zip</pre><button class="copy" type="button">Copy</button></div></div></li>
@@ -44,7 +44,7 @@ python3 make_export.py demo-export.zip</pre><button class="copy" type="button">C
 <li>The first XPENG login right after the setup page: not tried yet with a real account. The login itself is.</li></ul></div>
 </div></section>
 <section class="band lift"><div class="in stack"><div class="note"><p><strong>Keep the pages at home.</strong> They only answer on the machine itself. To open them from another one, put <code>PAGE_ADDRESS=</code> and your server's LAN address in a file named <code>.env</code>, on a network you trust. Never open them to the internet.</p></div>
-<p>Every setting, and the rest of the manual, is in the <a href="https://github.com/mmornati/xpeng-bridge#readme">README</a>.</p></div></section>
+<p>Every setting, and the rest of the manual, is in the <a href="https://github.com/mmornati/xpeng-bridge/blob/main/docs/README.md">documentation</a>.</p></div></section>
 </main>
 <footer><div class="in">
 <p><strong>Unofficial.</strong> This project is not affiliated with, endorsed by or supported by XPENG. The live data relies on a private API that can change or close at any time, and XPENG could restrict an account that uses it. Check the terms that apply to you, and use it at your own risk.</p>

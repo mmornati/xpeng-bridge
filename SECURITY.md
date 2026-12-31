@@ -17,7 +17,7 @@ Only the [last release](https://github.com/mmornati/xpeng-bridge/releases/latest
 
 ## What to know before you report
 
-These are known and described in the README:
+These are known and described in the [documentation](docs/README.md):
 
 - The pages are plain HTTP, made for the machine itself or a network you trust. Never open them to
   the internet.

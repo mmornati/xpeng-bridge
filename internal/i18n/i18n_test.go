@@ -122,6 +122,8 @@ func TestLanguagesAreListed(t *testing.T) {
 		"../../README.md":                              "`%s`",
 		"../../docs/translations.md":                   "\n| `%s` |",
 		"../../.github/ISSUE_TEMPLATE/translation.yml": " (%s)\n",
+		"../../docs/images/languages.svg":              `data-lang="%s"`,
+		"../../site/index.html":                        `data-lang="%s"`,
 	} {
 		b, err := os.ReadFile(path)
 		if err != nil {

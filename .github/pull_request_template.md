@@ -12,4 +12,4 @@
 
 - [ ] No VIN, position, account, token, certificate or real export, in the code or in the images
 - [ ] `gofmt -l .` prints nothing, and `go vet ./...` and `go test ./...` pass
-- [ ] The README and `.env.example` are up to date, if a setting or a behaviour changes
+- [ ] The documentation and `.env.example` are up to date, if a setting or a behaviour changes
