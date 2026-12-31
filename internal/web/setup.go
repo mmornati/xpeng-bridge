@@ -20,7 +20,7 @@ var started = strconv.FormatInt(time.Now().UnixNano(), 36)
 type Setup interface {
 	Current() (SetupState, error)
 	// Problem says why the program does not run, if so.
-	Problem() string
+	Problem() error
 	// Save checks and writes a change.
 	Save(SetupChange) error
 	// Test tries the "database", the "broker" or the "certificate" of a change.
@@ -50,11 +50,6 @@ type SetupChange struct {
 	Certificate map[string]string `json:"certificate"` // content, by name of the file
 }
 
-// languageNames are shown in the language itself.
-var languageNames = map[string]string{
-	"en": "English", "fr": "Français", "de": "Deutsch", "nl": "Nederlands", "sv": "Svenska", "da": "Dansk", "nb": "Norsk bokmål", "sk": "Slovenčina",
-}
-
 type option struct{ Value, Name string }
 
 // setupField gives a template what one field needs: its texts, and either its
@@ -78,13 +73,8 @@ func (s *Server) guess(r *http.Request) i18n.Texts {
 	if !s.GuessLanguage {
 		return s.Texts
 	}
-	for _, tag := range strings.Split(r.Header.Get("Accept-Language"), ",") {
-		code, _, _ := strings.Cut(strings.TrimSpace(tag), ";")
-		code, _, _ = strings.Cut(code, "-")
-		if code == "no" {
-			code = "nb"
-		}
-		if t, err := i18n.Load(strings.ToLower(code)); err == nil {
+	if code, ok := i18n.Match(r.Header.Get("Accept-Language")); ok {
+		if t, err := i18n.Load(code); err == nil {
 			return t
 		}
 	}
@@ -102,7 +92,9 @@ func (s *Server) setupRoutes(mux *http.ServeMux, show func(http.ResponseWriter, 
 		t := s.guess(r)
 		var languages, streams []option
 		for _, code := range i18n.Languages() {
-			languages = append(languages, option{code, languageNames[code]})
+			if t, err := i18n.Load(code); err == nil {
+				languages = append(languages, option{code, t.Name})
+			}
 		}
 		for _, mode := range []string{"off", "listen", "query", "follow"} {
 			streams = append(streams, option{mode, t.Page["setup_stream_"+mode]})
@@ -117,7 +109,7 @@ func (s *Server) setupRoutes(mux *http.ServeMux, show func(http.ResponseWriter, 
 			Languages, Streams []option
 			Problem            string
 			First              bool
-		}{state, t, languages, streams, s.Setup.Problem(), s.SetupOnly})
+		}{state, t, languages, streams, t.Explain(s.Setup.Problem()), s.SetupOnly})
 	})
 	read := func(w http.ResponseWriter, r *http.Request) (c SetupChange, ok bool) {
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 256<<10)).Decode(&c); err != nil {
@@ -132,7 +124,7 @@ func (s *Server) setupRoutes(mux *http.ServeMux, show func(http.ResponseWriter, 
 			return
 		}
 		if err := s.Setup.Test(r.Context(), r.PathValue("part"), c); err != nil {
-			reply(w, http.StatusBadGateway, map[string]string{"error": err.Error()})
+			reply(w, http.StatusBadGateway, map[string]string{"error": s.guess(r).Explain(err)})
 			return
 		}
 		reply(w, http.StatusOK, map[string]string{})
@@ -144,13 +136,13 @@ func (s *Server) setupRoutes(mux *http.ServeMux, show func(http.ResponseWriter, 
 		}
 		done, ok := export.Begin() // a restart would cut an import
 		if !ok {
-			reply(w, http.StatusConflict, map[string]string{"error": s.Texts.Page["import_busy"]})
+			reply(w, http.StatusConflict, map[string]string{"error": s.guess(r).Page["import_busy"]})
 			return
 		}
 		defer done()
 		if err := s.Setup.Save(c); err != nil {
 			slog.Warn("settings not saved", "error", err)
-			reply(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			reply(w, http.StatusBadRequest, map[string]string{"error": s.guess(r).Explain(err)})
 			return
 		}
 		reply(w, http.StatusOK, map[string]string{"started": started})

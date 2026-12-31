@@ -11,6 +11,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/mmornati/xpeng-bridge/internal/i18n"
 )
 
 // Check looks at how well an export suits this program, and keeps none of it. What
@@ -149,7 +151,7 @@ func (c *Check) addCSV(r io.Reader) error {
 		record, err := rows.Read()
 		if err == io.EOF {
 			if limited.N <= 0 {
-				return errors.New("a CSV file is too large")
+				return i18n.Problem("csv_large")
 			}
 			c.untrusted = c.untrusted || tooManyBadTimes(badTimes, row-1)
 			return nil

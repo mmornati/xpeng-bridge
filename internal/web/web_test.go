@@ -312,7 +312,7 @@ func TestPageTexts(t *testing.T) {
 	_, rest, _ := strings.Cut(w.Body.String(), `type="application/json">`)
 	embedded, _, _ := strings.Cut(rest, "</script>")
 	got := map[string]string{}
-	if err := json.Unmarshal([]byte(embedded), &got); err != nil || got["done"] != texts.Page["done"] || !strings.Contains(w.Body.String(), `<html lang="en">`) {
+	if err := json.Unmarshal([]byte(embedded), &got); err != nil || got["done"] != texts.Page["done"] || !strings.Contains(w.Body.String(), `<html lang="en" dir="ltr">`) {
 		t.Fatalf("page: %v\n%s", err, w.Body)
 	}
 }

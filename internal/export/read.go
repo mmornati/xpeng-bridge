@@ -10,13 +10,14 @@ import (
 	"bytes"
 	"cmp"
 	"encoding/csv"
-	"errors"
 	"fmt"
 	"io"
 	"math"
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/mmornati/xpeng-bridge/internal/i18n"
 )
 
 type quantity int
@@ -91,7 +92,7 @@ type Data struct {
 }
 
 // ErrNotExport is returned for a file that is not one of XPENG's.
-var ErrNotExport = errors.New("this is not an export from XPENG")
+var ErrNotExport = i18n.Problem("not_export")
 
 // Add reads one file: the ZIP, or one of the CSV files it holds.
 func (d *Data) Add(name string, r io.Reader) error { return eachCSV(name, r, d.addCSV) }
@@ -105,7 +106,7 @@ func eachCSV(name string, r io.Reader, read func(io.Reader) error) error {
 		return err
 	}
 	if len(b) > maxZIP {
-		return errors.New("the ZIP is too large")
+		return i18n.Problem("zip_large")
 	}
 	archive, err := zip.NewReader(bytes.NewReader(b), int64(len(b)))
 	if err != nil {
@@ -116,7 +117,7 @@ func eachCSV(name string, r io.Reader, read func(io.Reader) error) error {
 			continue
 		}
 		if f.Flags&1 != 0 {
-			return errors.New("the ZIP has a password: unpack it and choose its CSV files")
+			return i18n.Problem("zip_password")
 		}
 		c, err := f.Open()
 		if err != nil {
@@ -172,7 +173,7 @@ func (d *Data) addCSV(r io.Reader) error {
 		record, err := rows.Read()
 		if err == io.EOF {
 			if limited.N <= 0 {
-				return errors.New("a CSV file is too large")
+				return i18n.Problem("csv_large")
 			}
 			if tooManyBadTimes(badTimes, row) {
 				return fmt.Errorf("%w: %d of the %d times in a file are not in seconds, they look like %q", ErrNotExport, badTimes, row, badShape)
@@ -194,7 +195,7 @@ func (d *Data) addCSV(r io.Reader) error {
 		i, ok := d.index[at]
 		if !ok {
 			if len(d.times) >= maxRows {
-				return errors.New("the export has too many rows")
+				return i18n.Problem("rows")
 			}
 			i = int32(len(d.times))
 			d.index[at] = i

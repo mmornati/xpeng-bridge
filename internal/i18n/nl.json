@@ -1,4 +1,5 @@
 {
+  "name": "Nederlands",
   "fields": {
     "charge.battery_soc": "Batterij",
     "charge.max_range_charge": "Max. laadniveau",

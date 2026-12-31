@@ -1,4 +1,5 @@
 {
+  "name": "Slovenčina",
   "fields": {
     "charge.battery_soc": "Batéria",
     "charge.max_range_charge": "Maximálne nabitie",

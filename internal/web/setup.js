@@ -1,6 +1,6 @@
 'use strict';
 const texts = JSON.parse(document.getElementById('texts').textContent);
-const t = (key, values = {}) => texts[key].replace(/\{(\w+)\}/g, (_, name) => values[name]);
+const t = (key, values = {}) => texts[key].replace(/\{(\w+)\}/g, (_, name) => (document.dir === 'rtl' ? `\u2068${values[name]}\u2069` : values[name])); // a value keeps its own direction
 
 const form = document.getElementById('setup');
 const status = document.getElementById('status');
@@ -12,6 +12,12 @@ const on = module => module.querySelector('.switch').checked;
 // What a part cannot do without. A saved password need not be typed again.
 const needed = ['LOGIN_PASSWORD', 'VM_URL', 'XPENG_EMAIL', 'XPENG_PASSWORD', 'MQTT_URL'].map(name => form.elements[name]);
 form.elements.LOGIN_PASSWORD.minLength = 12;
+
+// The first time, the car is most likely in the time zone of this browser.
+const zone = form.elements.TZ;
+if ('first' in form.dataset && !zone.value && !zone.disabled) {
+  zone.value = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
+}
 
 function fold() {
   for (const m of modules) m.querySelector('.body').hidden = !on(m);

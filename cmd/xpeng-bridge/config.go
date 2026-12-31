@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -41,7 +42,7 @@ func env(name, def string) string {
 
 const minPassword = 12
 
-var errDatabaseURL = errors.New("VM_URL must look like http://192.168.1.10:8428")
+var errDatabaseURL = i18n.Problem("database_url", "name", "VM_URL")
 
 func checkDatabaseURL(base string) error {
 	if u, err := url.Parse(base); base != "" && (err != nil || u.Host == "" || u.Scheme != "http" && u.Scheme != "https") {
@@ -65,7 +66,7 @@ func (s settings) config() (c config, err error) {
 	read := func(name string, required bool) string {
 		v, err := s.secret(name)
 		if err == nil && v == "" && required {
-			err = fmt.Errorf("%s or %s_FILE is required", name, name)
+			err = i18n.Problem("required", "name", name, "file", name+"_FILE")
 		}
 		errs = append(errs, err)
 		return v
@@ -91,19 +92,19 @@ func (s settings) config() (c config, err error) {
 	c.CertDir, _ = certDir()
 	c.Live = c.Email != "" || c.Password != ""
 	if c.Live && (c.Email == "" || c.Password == "") {
-		errs = append(errs, errors.New("XPENG_EMAIL and XPENG_PASSWORD go together: set both, or neither to only use exports"))
+		errs = append(errs, i18n.Problem("account"))
 	}
 	if !c.Live && c.VMURL == "" {
-		errs = append(errs, errors.New("nothing to do: set VM_URL to add exports from XPENG, or XPENG_EMAIL and XPENG_PASSWORD to read the car"))
+		errs = append(errs, i18n.Problem("nothing"))
 	}
 	c.Texts, err = i18n.Load(s.get("LANGUAGE", "en"))
 	errs = append(errs, err)
 	if len(c.PagePassword) > 0 && len(c.PagePassword) < minPassword {
-		errs = append(errs, fmt.Errorf("LOGIN_PASSWORD must have at least %d characters", minPassword))
+		errs = append(errs, i18n.Problem("password_short", "name", "LOGIN_PASSWORD", "count", strconv.Itoa(minPassword)))
 	}
 	errs = append(errs, checkDatabaseURL(c.VMURL))
 	if !regexp.MustCompile(`^[a-z]{2}-[A-Z]{2}$`).MatchString(c.ExportLocale) {
-		errs = append(errs, errors.New("EXPORT_LOCALE must look like fr-FR"))
+		errs = append(errs, i18n.Problem("locale", "name", "EXPORT_LOCALE"))
 	}
 	if !slices.Contains([]string{"off", "listen", "query", "follow"}, c.CarMQTT) {
 		errs = append(errs, errors.New("CAR_MQTT must be off, listen, query or follow"))
@@ -120,7 +121,7 @@ func (s settings) config() (c config, err error) {
 		errs = append(errs, errors.New("MQTT_DEVICE_ID must not contain / + # or spaces"))
 	}
 	if c.Zone, err = time.LoadLocation(s.get("TZ", "Europe/Paris")); err != nil {
-		errs = append(errs, errors.New("TZ must look like Europe/Paris"))
+		errs = append(errs, i18n.Problem("zone", "name", "TZ"))
 	}
 	return c, errors.Join(errs...)
 }

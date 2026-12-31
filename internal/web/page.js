@@ -1,12 +1,17 @@
 'use strict';
 const texts = JSON.parse(document.getElementById('texts').textContent);
 // t gives a text of the page's language, with its {placeholders} filled in.
-const t = (key, values = {}) => texts[key].replace(/\{(\w+)\}/g, (_, name) => values[name]);
+const t = (key, values = {}) => texts[key].replace(/\{(\w+)\}/g, (_, name) => (document.dir === 'rtl' ? `\u2068${values[name]}\u2069` : values[name])); // a value keeps its own direction
+// Thai would count the years from Buddha, and some Arabic use other digits.
+const locale = new Intl.Locale(document.documentElement.lang, { calendar: 'gregory', numberingSystem: 'latn' });
 
 // XPENG's captcha vendor. The puzzle is solved by the person, in this browser.
 const CAPTCHA_SDK = 'https://cstaticdun.126.net/load.min.js';
 const GUARDIAN_SDK = 'https://xp-static-eur.oss-eu-central-1.aliyuncs.com/xp-ucenter/staticResource/yidun.js';
 const GUARDIAN_APP = 'YD00907311582806';
+
+// Languages that the vendor calls otherwise, or does not have.
+const captchaLang = { nb: 'no', is: 'en' };
 
 const status = document.getElementById('status');
 const button = document.getElementById('start');
@@ -40,7 +45,7 @@ function slider(captchaId) {
   document.getElementById('captcha').replaceChildren();
   return new Promise((resolve, reject) => {
     initNECaptcha({
-      captchaId, element: '#captcha', mode: 'embed', width: '320px', lang: document.documentElement.lang,
+      captchaId, element: '#captcha', mode: 'embed', width: '320px', lang: captchaLang[document.documentElement.lang] || document.documentElement.lang,
       // By default the vendor follows this page's http, which our policy blocks.
       protocol: 'https',
       // A failed try is not final: the widget offers another puzzle.
@@ -77,7 +82,7 @@ button.addEventListener('click', async () => {
 
 fetch('/api/status').then(r => r.json()).then(s => {
   say(s.connected
-    ? t('active_since', { date: new Date(s.since).toLocaleString(document.documentElement.lang) })
+    ? t('active_since', { date: new Date(s.since).toLocaleString(locale) })
     : t('no_session'));
   button.textContent = s.connected ? t('log_in_again') : t('log_in');
 }).catch(() => say(t('no_answer')));

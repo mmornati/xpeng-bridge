@@ -1,4 +1,5 @@
 {
+  "name": "Dansk",
   "fields": {
     "charge.battery_soc": "Batteri",
     "charge.max_range_charge": "Maksimal opladning",

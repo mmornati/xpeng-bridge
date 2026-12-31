@@ -1,4 +1,5 @@
 {
+  "name": "Deutsch",
   "fields": {
     "charge.battery_soc": "Batterie",
     "charge.max_range_charge": "Maximale Ladung",

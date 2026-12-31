@@ -371,15 +371,16 @@ On a Linux host the container runs as user 65532, which must be able to read the
 `LANGUAGE` sets the language of the entity names, of text states such as
 `charging`, and of the pages: `en`, `fr`, `de`, `nl`, `sv`, `da`, `nb` or
 `sk`. The pages are only translated into French. The entity ids are in English in
-every language, for example `sensor.xpeng_charge_state`. Home Assistant sees a
-text state as it is written, so an automation that waits for `charging` must be
-changed with the language.
+every language, for example `sensor.xpeng_charge_state`.
 
-Each language is one file in `internal/i18n`, built into the program. To add one,
-copy `en.json` to `<code>.json` and translate the values. A missing text is shown
-in English. Many German, Dutch, Swedish, Danish, Norwegian and Slovak names come
-from xpengtoolkit. The rest was not checked by native speakers: corrections are
-welcome.
+Home Assistant sees a text state as it is written, so it changes with the language. An
+automation that must work in any language can wait for the attribute `code` of the same
+entity instead, which is always `charging`, `scheduled`, `level_2`...
+
+Each language is one file in `internal/i18n`, built into the program. A missing text is
+shown in English. Many German, Dutch, Swedish, Danish, Norwegian and Slovak names come
+from xpengtoolkit. The rest was not checked by native speakers: corrections are welcome,
+and [docs/translations.md](docs/translations.md) says how to correct or add a language.
 
 ## History
 

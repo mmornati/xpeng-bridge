@@ -137,9 +137,26 @@ func (b *Bridge) values(now time.Time) map[string]any {
 	}
 	for _, e := range entities {
 		out[e.key] = e.value(b.readings, b.Texts, now)
+		if e.text() {
+			out[e.key+"_code"] = nil
+			if out[e.key] != nil {
+				out[e.key+"_code"] = e.code(b.readings[e.path].Raw)
+			}
+		}
 	}
 	out["car_seen"] = b.readings.carSeen()
 	return out
+}
+
+// text reports an entity whose state is a text, in the language of the settings.
+func (e entity) text() bool { return e.unit == "" && e.off == nil }
+
+// code is what such a state means, the same in every language: "charging".
+func (e entity) code(raw string) string {
+	if key, ok := catalogue[e.path].Values[raw]; ok {
+		return key
+	}
+	return raw
 }
 
 func (e entity) discovery(id, state string, t i18n.Texts, availability any) map[string]any {
@@ -150,6 +167,10 @@ func (e entity) discovery(id, state string, t i18n.Texts, availability any) map[
 	}
 	if e.off != nil {
 		c["p"] = "binary_sensor"
+	}
+	if e.text() {
+		c["json_attributes_topic"] = state
+		c["json_attributes_template"] = "{{ {'code': value_json." + e.key + "_code | default(none)} | tojson }}"
 	}
 	if e.class != "" {
 		c["device_class"] = e.class

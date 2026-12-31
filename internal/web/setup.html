@@ -1,12 +1,12 @@
 {{define "field"}}<label class="field"><span>{{.Label}}</span>
-      <input name="{{.F.Name}}" type="{{.Type}}" value="{{.F.Value}}" autocomplete="{{if eq .Type "password"}}new-password{{else}}off{{end}}" spellcheck="false"
+      <input name="{{.F.Name}}" type="{{.Type}}" value="{{.F.Value}}" autocomplete="{{if eq .Type "password"}}new-password{{else}}off{{end}}" spellcheck="false" dir="ltr"
         placeholder="{{if and (eq .Type "password") .F.Set}}{{.T.setup_saved}}{{else}}{{.Example}}{{end}}"{{if .F.Set}} data-set{{end}}{{if .F.Locked}} disabled{{end}}>
       <small>{{if .F.Locked}}{{.T.setup_locked}} <code>{{.F.Name}}</code>{{else}}{{.Help}}{{end}}</small></label>{{end}}
 {{- define "choice"}}<label class="field"><span>{{.Label}}</span>
       {{$v := .F.Value}}<select name="{{.F.Name}}"{{if .F.Locked}} disabled{{end}}>{{range .Options}}<option value="{{.Value}}"{{if eq .Value $v}} selected{{end}}>{{.Name}}</option>{{end}}</select>
       <small>{{if .F.Locked}}{{.T.setup_locked}} <code>{{.F.Name}}</code>{{else}}{{.Help}}{{end}}</small></label>{{end}}
 {{- $t := .Texts.Page}}{{$f := .Fields}}<!doctype html>
-<html lang="{{$t.lang}}">
+<html lang="{{$t.lang}}" dir="{{$t.dir}}">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{{$t.setup_title}}</title>
@@ -15,7 +15,7 @@
   <h1>{{$t.setup_title}}</h1>
   <p>{{if .First}}{{$t.setup_welcome}}{{else}}{{$t.setup_help}}{{end}}</p>
   {{if .Problem}}<p class="problem"><strong>{{$t.setup_problem}}</strong><br>{{.Problem}}</p>{{end}}
-  <form id="setup">
+  <form id="setup"{{if .First}} data-first{{end}}>
   <section class="card">
     <h2>{{$t.setup_general}}</h2>
     {{template "choice" (field $t $f.LANGUAGE "setup_language" .Languages)}}
