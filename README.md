@@ -369,8 +369,8 @@ On a Linux host the container runs as user 65532, which must be able to read the
 ## Languages
 
 `LANGUAGE` sets the language of the entity names, of text states such as `charging`,
-and of the pages: `bg`, `cs`, `da`, `de`, `el`, `en`, `es`, `et`, `fi`, `fr`, `hr`, `hu`, `is`, `it`,
-`lt`, `lv`, `nb`, `nl`, `pl`, `pt`, `ro`, `sk`, `sl`, `sv` or `uk`.
+and of the pages: `ar`, `bg`, `cs`, `da`, `de`, `el`, `en`, `es`, `et`, `fi`, `fr`, `he`, `hr`, `hu`,
+`id`, `is`, `it`, `lt`, `lv`, `nb`, `nl`, `pl`, `pt`, `ro`, `sk`, `sl`, `sv`, `th` or `uk`.
 The entity ids are in English in every language, for example `sensor.xpeng_charge_state`.
 
 Home Assistant sees a text state as it is written, so it changes with the language. An
