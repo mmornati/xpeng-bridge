@@ -5,8 +5,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"regexp"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -111,5 +113,24 @@ func TestLoad(t *testing.T) {
 	if fr.Value("charging") != "en charge" || fr.Value("WLTP") != "WLTP" || fr.Entity("soc", "charge.battery_soc") != "Batterie" ||
 		fr.Entity("plugged", "calc.plugged") != "Câble" {
 		t.Error("wrong texts")
+	}
+}
+
+// The places that list the languages, so that a new one is not forgotten.
+func TestLanguagesAreListed(t *testing.T) {
+	for path, form := range map[string]string{
+		"../../README.md":                              "`%s`",
+		"../../docs/translations.md":                   "\n| `%s` |",
+		"../../.github/ISSUE_TEMPLATE/translation.yml": " (%s)\n",
+	} {
+		b, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, code := range Languages() {
+			if want := fmt.Sprintf(form, code); !strings.Contains(string(b), want) {
+				t.Errorf("%s does not list %s", path, code)
+			}
+		}
 	}
 }

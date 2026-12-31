@@ -379,8 +379,9 @@ entity instead, which is always `charging`, `scheduled`, `level_2`...
 
 Each language is one file in `internal/i18n`, built into the program. A missing text is
 shown in English. Many German, Dutch, Swedish, Danish, Norwegian and Slovak names come
-from xpengtoolkit. The rest was not checked by native speakers: corrections are welcome,
-and [docs/translations.md](docs/translations.md) says how to correct or add a language.
+from xpengtoolkit. An AI wrote most of the rest and no native speaker checked it. To
+correct a text, [fill in this form](https://github.com/mmornati/xpeng-bridge/issues/new?template=translation.yml),
+or see [docs/translations.md](docs/translations.md) to change the file or add a language.
 
 ## History
 

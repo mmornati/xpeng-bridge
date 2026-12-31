@@ -1,0 +1,66 @@
+name: Correct a translation
+description: A wrong, unclear or unnatural text, in any language. You do not need to know how to program.
+title: "Translation: "
+labels: [translation]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Most texts were written by an AI and not checked by a native speaker, so every correction helps. You can write in English or in your language.
+        **This issue is public.** If you add an image, hide any VIN, position or email.
+  - type: dropdown
+    id: language
+    attributes:
+      label: Language
+      options:
+        - Arabic (ar)
+        - Bulgarian (bg)
+        - Croatian (hr)
+        - Czech (cs)
+        - Danish (da)
+        - Dutch (nl)
+        - Estonian (et)
+        - Finnish (fi)
+        - French (fr)
+        - German (de)
+        - Greek (el)
+        - Hebrew (he)
+        - Hungarian (hu)
+        - Icelandic (is)
+        - Indonesian (id)
+        - Italian (it)
+        - Latvian (lv)
+        - Lithuanian (lt)
+        - Norwegian Bokmål (nb)
+        - Polish (pl)
+        - Portuguese (Portugal) (pt)
+        - Romanian (ro)
+        - Slovak (sk)
+        - Slovenian (sl)
+        - Spanish (es)
+        - Swedish (sv)
+        - Thai (th)
+        - Ukrainian (uk)
+        - English (en)
+        - A language that is not in this list
+    validations:
+      required: true
+  - type: textarea
+    id: now
+    attributes:
+      label: The text as it is now
+      description: Copy it from the page or from Home Assistant. You can give several texts, one per line.
+    validations:
+      required: true
+  - type: textarea
+    id: better
+    attributes:
+      label: What it should say
+      description: One per line, in the same order.
+    validations:
+      required: true
+  - type: textarea
+    id: where
+    attributes:
+      label: Where you see it, and why it is wrong
+      description: For example the settings page, or the name of the entity. For a word of the car, say if its screen uses another one.
